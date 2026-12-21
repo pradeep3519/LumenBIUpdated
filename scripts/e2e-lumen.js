@@ -174,9 +174,20 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('status bar mounted and populated', shell.hasStatusbar && /table/.test(shell.statusText), shell.statusText);
   check('light theme is the default', shell.theme === 'light', 'theme=' + shell.theme + ' body bg=' + shell.bg);
 
+  const darkNav = await page.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--lm-sidebar-foreground').trim();
+    document.documentElement.setAttribute('data-theme', 'light');
+    return color;
+  });
+  check('dark theme gives inactive navigation readable light text', darkNav === 'oklch(0.78 0.012 253)', `color=${darkNav}`);
+
   // ── Each destination ───────────────────────────────────────────────────
   await page.evaluate(() => lmGoto('home'));
-  await page.locator('#homeQuick [data-go="report"]').click();
+  await page.locator('#lmCreateLaunch').click();
+  const createChoices = await page.locator('#lmCreateBackdrop [data-create]').count();
+  check('Create opens a chooser for report, model, data and SQL', createChoices === 4, `options=${createChoices}`);
+  await page.locator('#lmCreateBackdrop [data-create="report"]').click();
   const studio = await page.evaluate(() => ({
     view: lmCurrentView,
     title: document.getElementById('workspaceTitle').textContent,

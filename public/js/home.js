@@ -33,10 +33,10 @@ let lmHomeFilter = 'all';
 let lmHomeItems = [];
 
 const LM_HOME_QUICK = [
-  { id: 'report', t: 'Create report', d: 'Blank canvas on a model', ic: 'visual' },
-  { id: 'model', t: 'Create model', d: 'Semantic layer & measures', ic: 'model' },
-  { id: 'data', t: 'Connect data', d: 'Warehouse, file or API', ic: 'db' },
-  { id: 'sql', t: 'SQL Studio', d: 'Query the warehouse', ic: 'sql' },
+  { id: 'report', t: 'Create report', d: 'Start with a clean report canvas', ic: 'visual' },
+  { id: 'model', t: 'Open model', d: 'Tables, relationships and measures', ic: 'model' },
+  { id: 'data', t: 'Open data', d: 'Browse sources and connect files', ic: 'db' },
+  { id: 'sql', t: 'Open SQL Studio', d: 'Write and run a query', ic: 'sql' },
 ];
 
 const LM_QUICK_ICON = {
@@ -111,16 +111,43 @@ async function renderHome() {
   const quick = document.getElementById('homeQuick');
   if (quick && !quick.dataset.built) {
     quick.dataset.built = '1';
-    quick.innerHTML = LM_HOME_QUICK.map(q => `<button data-go="${q.id}">
-      <span class="ic">${lmSvg(LM_QUICK_ICON[q.ic])}</span>
-      <span><span class="t">${q.t} <span class="plus">+</span></span><span class="d">${q.d}</span></span>
-    </button>`).join('');
+    quick.innerHTML = `<div class="lm-quick-copy"><strong>What would you like to work on?</strong>
+      <span>Start a new report or jump into a data workspace.</span></div>
+      <button type="button" class="lm-create-launch" id="lmCreateLaunch" aria-haspopup="dialog" aria-expanded="false">
+        ${lmSvg('<path d="M12 5v14M5 12h14"/>')} Create
+      </button>`;
     // "Create report" has to start a report, not just open the canvas — the
     // canvas is still showing whichever report was loaded last.
-    quick.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
-      if (b.dataset.go === 'report' && typeof openReportStudio === 'function') openReportStudio();
-      else lmGoto(b.dataset.go);
-    }));
+    const launch = document.getElementById('lmCreateLaunch');
+    const backdrop = document.getElementById('lmCreateBackdrop');
+    const options = document.getElementById('lmCreateOptions');
+    const close = document.getElementById('lmCreateClose');
+    if (launch && backdrop && options && close) {
+      options.innerHTML = LM_HOME_QUICK.map(q => `<button type="button" class="lm-create-option" data-create="${q.id}">
+        <span class="ic">${lmSvg(LM_QUICK_ICON[q.ic])}</span><span><strong>${q.t}</strong><small>${q.d}</small></span>
+      </button>`).join('');
+      const hide = () => {
+        backdrop.style.display = 'none';
+        launch.setAttribute('aria-expanded', 'false');
+        launch.focus();
+      };
+      launch.addEventListener('click', () => {
+        backdrop.style.display = 'flex';
+        launch.setAttribute('aria-expanded', 'true');
+        options.querySelector('button')?.focus();
+      });
+      close.addEventListener('click', hide);
+      backdrop.addEventListener('click', e => { if (e.target === backdrop) hide(); });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && backdrop.style.display !== 'none') hide();
+      });
+      options.querySelectorAll('[data-create]').forEach(button => button.addEventListener('click', () => {
+        const action = button.dataset.create;
+        hide();
+        if (action === 'report' && typeof openReportStudio === 'function') openReportStudio();
+        else if (action) lmGoto(action);
+      }));
+    }
   }
 
   const ws = (typeof currentWorkspace === 'function' && currentWorkspace()) ? currentWorkspace() : null;

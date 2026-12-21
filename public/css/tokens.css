@@ -111,6 +111,7 @@ html[data-theme="dark"] {
   --shadow-float:0 24px 60px -24px oklch(0 0 0/.6);
   --lm-surface:oklch(0.205 0.009 255); --lm-surface-sunken:oklch(0.178 0.009 255);
   --lm-sidebar:oklch(0.185 0.009 255); --lm-sidebar-accent:oklch(0.26 0.03 277);
+  --lm-sidebar-foreground:oklch(0.78 0.012 253);
   --lm-sidebar-accent-foreground:oklch(0.96 0.004 250);
   --lm-muted-foreground:oklch(0.7 0.011 253); --lm-border:oklch(0.278 0.01 255);
   --lm-primary:oklch(0.66 0.145 254); --lm-foreground:oklch(0.955 0.004 250);

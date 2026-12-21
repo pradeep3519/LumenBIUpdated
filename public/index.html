@@ -1451,6 +1451,16 @@ body.ws-readonly .rpt-resize-handle{display:none;}
     <span class="sub" id="homeSub">Loading workspace…</span>
     <div class="right"><span class="lm-chip" id="homeScopeChip"></span></div>
   </div>
+
+  <div class="lm-create-backdrop" id="lmCreateBackdrop" style="display:none;" role="presentation">
+    <section class="lm-create-dialog" role="dialog" aria-modal="true" aria-labelledby="lmCreateTitle" aria-describedby="lmCreateHelp">
+      <div class="lm-create-dialog-head">
+        <div><h2 id="lmCreateTitle">Create something new</h2><p id="lmCreateHelp">Choose what you want to build. Your current data and model stay available.</p></div>
+        <button type="button" class="lm-create-close" id="lmCreateClose" aria-label="Close create menu">×</button>
+      </div>
+      <div class="lm-create-options" id="lmCreateOptions"></div>
+    </section>
+  </div>
   <div class="lm-home">
     <div class="lm-home-grid">
       <div>
