@@ -123,6 +123,10 @@ gets implemented. It applies to every phase after Phase 0.
 - **Model shows tables by name, never by key.** Use `mdlName(key)` in
   `model.js` for anything displayed; keys stay the stored identity. The name
   is the one DAX uses (`daxTableNames()`).
+- **Right-hand properties panels (`.mdl-editor`) become drawers below
+  1280px** through `watchPropertiesDrawer(hostId, onClose)` in `shell.js`.
+  Mark "nothing worth showing" with an element of class `mdl-editor-idle`
+  inside the panel; anything else slides the drawer in. Model and Data use it.
 - **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
   audit behind it. Update the status file when a session ends.
 

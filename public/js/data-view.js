@@ -114,7 +114,13 @@ function renderDataSourcesList() {
     } else {
       filteredTables.forEach(t => {
         const item = document.createElement('div');
-        item.className = 'mdl-tbl-item' + (t.key === dataViewSelectedTable ? ' used' : '');
+        // .selected, not .used: Model's .used means "already on the canvas"
+        // and fades the item to 45%, which made the table being previewed
+        // look disabled. Transform's query list already uses .selected.
+        const isSelected = t.key === dataViewSelectedTable;
+        item.className = 'mdl-tbl-item' + (isSelected ? ' selected' : '');
+        if (isSelected) item.setAttribute('aria-current', 'true');
+        item.title = t.description || t.label;
         item.innerHTML = `<span class="mdl-tbl-name">${escHtml(t.label)}</span><span class="mdl-tbl-rows">${t.rowCount != null ? t.rowCount.toLocaleString() : ''}</span>`;
         item.addEventListener('click', () => selectDataTable(t.key));
         body.appendChild(item);
@@ -162,6 +168,9 @@ async function selectDataTable(key) {
   dataViewTableData = { rows: dataResult.data || [], numeric: fieldsResult.numeric || [], dimensions: fieldsResult.dimensions || [] };
   dataViewState = dataViewTableData.rows.length ? 'success' : 'no-rows';
   renderDataPreview();
+  // The panel was last drawn in the 'loading' state, so without this it kept
+  // saying "Select a table" with a table open until a column was clicked.
+  renderColumnInfoPanel();
 }
 
 // ── Column statistics (shared by the header row and the right panel) ────
@@ -373,14 +382,18 @@ function openColumnFilterPicker(col, anchorEl) {
 function renderColumnInfoPanel() {
   const host = document.getElementById('dataColumnPanel');
   if (!host) return;
-  if (dataViewState !== 'success' && dataViewState !== 'no-rows') { host.innerHTML = '<div class="mdl-editor-empty">Select a table, then click a column header for its profile.</div>'; return; }
-  if (!dataViewTableData) { host.innerHTML = '<div class="mdl-editor-empty">Select a table, then click a column header for its profile.</div>'; return; }
+  if (dataViewState !== 'success' && dataViewState !== 'no-rows') { host.innerHTML = '<div class="mdl-editor-empty mdl-editor-idle">Select a table, then click a column header for its profile.</div>'; return; }
+  if (!dataViewTableData) { host.innerHTML = '<div class="mdl-editor-empty mdl-editor-idle">Select a table, then click a column header for its profile.</div>'; return; }
 
   const { rows, numeric } = dataViewTableData;
   const meta = availableTables.find(t => t.key === dataViewSelectedTable);
   const cols = rows.length ? Object.keys(rows[0]) : [...numeric, ...dataViewTableData.dimensions];
 
-  let html = `<div class="rpt-props-label">Table</div>
+  // The table summary alone is idle: below 1280px the panel is a drawer
+  // (watchPropertiesDrawer in shell.js) and should only slide over the grid
+  // once someone picks a column to profile.
+  const idle = !(dataViewSelectedColumn && cols.includes(dataViewSelectedColumn));
+  let html = `${idle ? '<div class="mdl-editor-idle" hidden></div>' : ''}<div class="rpt-props-label">Table</div>
     <div style="font-size:13px;font-weight:600;margin-bottom:12px;">${escHtml((meta && meta.label) || dataViewSelectedTable)}</div>
     <div class="rpt-props-section">
       <div class="rpt-props-label">Rows</div><div class="model-hint" style="margin:0;">${rows.length.toLocaleString()}</div>
@@ -411,7 +424,14 @@ function renderColumnInfoPanel() {
   host.innerHTML = html;
 }
 
+function clearDataColumnSelection() {
+  dataViewSelectedColumn = null;
+  renderColumnInfoPanel();
+  renderDataPreview();
+}
+
 function initDataViewToolbar() {
+  if (typeof watchPropertiesDrawer === 'function') watchPropertiesDrawer('dataColumnPanel', clearDataColumnSelection);
   const searchSource = document.getElementById('dataSourceSearch');
   const searchPreview = document.getElementById('dataPreviewSearch');
   if (searchSource) searchSource.addEventListener('input', e => { dataSourceSearchQuery = e.target.value; renderDataSourcesList(); });

@@ -293,8 +293,10 @@ as `CLAUDE.md` requires:
 | U5 | Model | "New relationship" and "Validate" appear twice: in the ribbon and again as large buttons on the canvas, in a different style | **Fixed** (inline styles were beating the hide rule; the ribbon's New relationship now opens the real dialog instead of a hint) |
 | U6 | Model | The explorer lists tables by raw key (`sample:FundPerformance`) while Data, SQL and Report show labels | **Fixed** (explorer, cards, dialog, properties, join editor and Validate messages use the DAX table name; key kept as a tooltip) |
 | U10 | Model | Emoji in the UI (key on join columns, shield on roles), against the `CLAUDE.md` rule | **Fixed** (registry icons; `key` added) |
-| U11 | Model | The page subtitle ("no relationships yet, 0 tables") lags the status bar by up to 3 seconds after adding tables, and shows "— —" before a table label is known | Open, minor (same cause as U9) |
-| U7 | Data | The selected source in the left list looks disabled (greyed text) rather than selected | Open |
+| U11 | Model, Data | The page subtitle lags by up to 3 seconds: "0 tables" after adding tables, "0 rows · profiled on 0-row sample" with 180 rows on screen, and "— —" before a table label is known | Open (same cause as U9; shared header refresh) |
+| U7 | Data | The selected source in the left list looks disabled (greyed text) rather than selected | **Fixed** (it reused Model's "already on canvas" `.used` style; now `.selected` with `aria-current`) |
+| U12 | Data | At 1024px the Column Information panel kept a 270px column of instructions beside a cut-off grid | **Fixed** (same drawer as Model, now a shared helper, `watchPropertiesDrawer` in `shell.js`; slides in when a column is picked) |
+| U13 | Data | After a table loaded, the Column Information panel still said "Select a table" until a column was clicked | **Fixed** (it was only drawn in the loading state) |
 | U8 | Transform | The breadcrumb and page title say "Query editor" while the sidebar says "Transform" | Open |
 | U9 | Report | The page subtitle briefly reads "— model" before the table name loads | Open, minor |
 
