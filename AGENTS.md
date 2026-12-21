@@ -1,0 +1,222 @@
+# AGENTS.md — Implementation rules for Pivot Reporter
+
+This file governs how UI/design work against the Lumen BI visual reference
+gets implemented. It applies to every phase after Phase 0.
+
+## Source of truth
+
+- **Visual/UX source of truth:** the Lumen BI Lovable design
+  (`insight-craft-801.lovable.app` / the linked editor project). Reference
+  only — never copy its source, only its visual/interaction patterns.
+- **Functional source of truth:** this repository's existing behavior.
+  When the two conflict, functionality wins; the visual design adapts to
+  fit what the app actually does, not the other way around.
+
+## Mandatory rules
+
+1. Existing backend functionality is preserved.
+2. Existing database connectivity is preserved.
+3. Existing SQL execution is preserved.
+4. Existing authentication is preserved.
+5. Existing report data is preserved.
+6. Existing export functionality is preserved.
+7. Existing refresh functionality is preserved.
+8. Existing working business logic is preserved.
+9. UI changes are implemented incrementally — one workspace, one
+   reviewable step at a time.
+10. Never rewrite the whole application for a UI change.
+11. Reuse existing components where practical (see "Shared component
+    inventory" below before adding anything new).
+12. Create reusable components rather than duplicated page-specific code.
+13. The Lovable application is the visual reference.
+14. The existing application is the functional reference.
+15. Do not invent new UX patterns unless required — if Lumen BI doesn't
+    show a pattern for something, match the existing app's current pattern
+    rather than inventing a third one.
+16. Do not change the product identity (name, core purpose: an internal
+    BI/reporting tool, not a consumer product).
+17. Do not introduce unrelated features. A UI pass is not a chance to also
+    add a feature nobody asked for in that phase.
+18. Test every major change with Playwright (or the equivalent available
+    browser-automation tool in the working environment — see "Tooling
+    reality" below) before considering a phase done.
+19. Run the existing test/build/typecheck commands after each phase:
+    `node --check` on every changed `.js` file at minimum; there is no
+    bundler/typecheck step in this codebase, so "build" means confirming
+    the server boots and the page loads without console errors.
+20. Never modify multiple major workspaces (Report / Model / Data /
+    Transform / SQL / Dashboard / Layout) in one implementation step.
+
+## Tooling reality (keep this section current)
+
+- There is no framework, bundler, or typecheck step in this repo — plain
+  `<script>` tags sharing global scope, one `index.html`. "Run the build"
+  means: syntax-check every changed file, then boot the server and load
+  the page.
+- Browser automation depends on the environment actually running this
+  work. In an environment with a real Playwright MCP tool and a reachable
+  `APP_BASE_URL`, use it directly per Phase 0B's instructions. In an
+  environment without one (no deployed instance, no test credentials),
+  say so explicitly rather than fabricating screenshots or claiming a
+  visual check happened when it didn't.
+- **A real browser check is now possible and has been run once**
+  (2026-08-21, Matrix visual). The recipe: `npm run start:sample` gives a
+  working app with no SQL Server, and `scripts/e2e-matrix.js` drives it
+  with Playwright — log in, pick a sample table, build the visual through
+  the app's own functions, click it, screenshot it, and fail on any
+  uncaught console error. Copy that script's shape for future phases
+  instead of repeating "no visual verification available".
+- **Sample mode is now a faithful stand-in for the real deployment.**
+  `server-sample-data.js` mounts the same workspace, membership and
+  workspace-scoped report routes `server.js` does, in the same order (the
+  legacy `routes/workspace.js` also answers `/api/workspaces`, so it has to
+  come last or it shadows them). That is what makes `npm run test:governance`
+  runnable at all — before this it needed a live SQL Server.
+  `routes/aggregate.js` is deliberately still SQL-only: server-side GROUP BY
+  needs a database by definition.
+- **Test order matters in one place:** `test-governance-ui.js` reads the
+  workspaces and reports that `test-governance.js` creates. `npm run
+  test:governance` runs them in the right order; running the UI one alone
+  against fresh data will fail on publish state.
+- Two test layers, both worth keeping:
+  `scripts/test-matrix-visual.js` runs the *shipped* renderer in Node
+  against a DOM stub and checks the numbers against naive filters;
+  `scripts/e2e-matrix.js` checks layout and interaction in Chromium.
+  Neither reimplements the aggregation — both extract or load the real
+  source, the same principle `scripts/volume-spike.js` uses.
+- `npm test` runs every Node-level suite; `npm run e2e` runs the browser
+  ones against a `npm run start:sample` server.
+- **devDependencies exist only to run the checks.** `jsdom` and `playwright`
+  drive the UI and browser tests. The five browser libraries (`chart.js`,
+  `xlsx`, `jspdf`, `jspdf-autotable`, `html2canvas`) are the same ones
+  `index.html` pulls from a CDN, kept locally so the browser checks run on a
+  machine with no internet access: `scripts/e2e-*.js` intercept the CDN URLs
+  and serve `node_modules` copies when present, and fall through to the real
+  CDN when not. None of this ships to the browser at runtime.
+- **`scripts/test-governance-ui.js` holds its own list of every script
+  `index.html` loads.** A new file added to the page must be added there too.
+  Miss it and the test fetches that script over HTTP without a session
+  cookie, gets the login page back, and reports it as a JS syntax error —
+  which looks like a bug in the new file rather than a stale list.
+
+## Server-side aggregation — the rules it will not break
+
+The single rule: **pushing work to the database must never change the number
+on screen.** Everything below follows from that, and every refusal is a case
+where the server would have returned a *different* answer, not a slower one.
+
+- Only real `sql:` tables. Uploads, sample data, saved query results and the
+  combined model exist only in the browser.
+- Never with a calculated column or a custom measure in play — both are
+  browser-side expressions SQL Server has never heard of.
+- Never for `% of total` / `% of column`: a single GROUP BY doesn't carry
+  the grand total those need.
+- The GROUP BY is exactly the visual's row + column fields, so every cell
+  maps to exactly one returned row, and `sum`/`min`/`max`/`count` still roll
+  up correctly into subtotals.
+- **An average is never pushed down as `AVG`.** It becomes `SUM` and
+  `COUNT`, and the ratio is formed in the browser at whatever level it is
+  needed. Averaging pre-averaged groups is unweighted and wrong, and a
+  matrix subtotal hits that immediately.
+- The denominator is `COUNT(*)`, not `COUNT(col)`, because the in-browser
+  engine treats NULL as zero in an average. Matching it is the point.
+  (Skipping NULLs is the more defensible behaviour; the fix belongs in
+  `computeValue` and both engines should move together.)
+- Filters are only pushed down for character and whole-number columns, where
+  SQL Server's own text rendering matches the string the browser filtered
+  on. Dates, floats and money fall back rather than silently matching
+  nothing.
+- A refusal or an error always falls back to the in-browser engine. It never
+  means "no data" — except a 403, which is surfaced, because quietly falling
+  back to the shared service account would show someone rows their own SQL
+  login was refused.
+
+## Shared component inventory (check before adding new UI)
+
+- **Icons: `icon('name')` from `public/js/icons.js`.** One registry, drawn on
+  the same 24-grid as the rail icons — stroke only, `currentColor`, 2px, round
+  caps. An icon therefore takes the colour and size of whatever it sits in.
+  `iconEl('name')` returns a DOM node for code that builds elements rather
+  than HTML strings, and `brandMark()` is the product mark (the one filled
+  shape, and the only one that should not be recoloured).
+  **No emoji in UI strings.** They carry their own colour, render differently
+  on every OS, ignore the tokens, and can't be aligned with the text beside
+  them. Add a new icon to the registry rather than reaching for one.
+- Toasts: `showToast(msg, tone)` where tone is `ok` / `warn` / `error` /
+  `info`. The tone picks the icon and the colour; the message stays plain
+  text. Never pass a hex colour and never prefix the message with a glyph.
+- Buttons: `.btn`, `.btn-primary`, `.btn-ghost`, `.btn-sm`, `.btn-warning`
+- Cards/panels: `.mdl-card2` (Model), `.dash-tile` (Dashboard), `.modal`/
+  `.modal-bg` (dialogs)
+- Chips/pills: `.rfilter-chip`, `.zone-pill`, `.drill-crumb`
+- Tables: `.data-grid-table`, `.q-preview`, `num-cell` for right-aligned
+  numeric cells
+
+### Design tokens — CORRECTED, verified against the project's own
+### `DESIGN_SPEC.md` and `src/styles.css` (see `docs/design-mapping.md`
+### "Token correction" section for the full table and reasoning)
+
+**The current CSS custom properties in this repo (`--accent` as teal,
+999px pill radius, generic "Inter") do NOT match the verified source and
+need a correction pass before further UI phases build on top of them.**
+Target values, as `oklch()` (adopt directly, don't convert to hex):
+
+- `--primary` (cobalt, selection/active/focus): `oklch(0.66 0.145 254)`
+- `--accent` (amber, **measures/calculations/DAX only, not general use**):
+  `oklch(0.78 0.13 72)`
+- `--surface-sunken` / `--sidebar` / `--surface` / `--surface-raised`:
+  `oklch(0.145 ..)` / `oklch(0.185 ..)` / `oklch(0.205 ..)` / `oklch(0.238 ..)`
+  — four distinct steps; the sidebar is its own darker step, not a reuse
+  of `--surface`.
+- `--success` / `--warning` / `--destructive` / `--info`:
+  `oklch(0.72 0.14 155)` / `oklch(0.79 0.14 82)` / `oklch(0.63 0.19 25)` /
+  `oklch(0.7 0.11 235)`
+- `--chart-1..6` (series only, never chrome): cobalt 254, teal 190, amber
+  72, violet 305, green 150, red 20 (all `oklch(~0.68–0.78 ~0.13–0.15 <hue>)`)
+- Radius: `--radius-sm: 2px`, `--radius-md: 3px`, base radius controls a
+  2–3px range only. **No pill shapes** — existing `--radius-pill:999px`
+  usage on filter chips is out of spec and should be corrected to the
+  documented range.
+- Fonts: `--font-display: "Space Grotesk"` (headings/KPI numerals),
+  `--font-sans: "Inter Tight", "DM Sans"` (UI body — not generic "Inter"),
+  `--font-mono: "JetBrains Mono"` (SQL/DAX/field names/IDs/numerics — wider
+  scope than just the SQL editor).
+
+New UI work should compose these before introducing new classes or
+one-off inline styles. If a new pattern genuinely doesn't fit the existing
+token set, extend the token set — don't hardcode a new color/radius
+locally.
+
+**Open: the three fonts are declared but never loaded.** `--font-display`,
+`--font-sans` and `--font-mono` name Space Grotesk, Inter Tight / DM Sans
+and JetBrains Mono, and nothing in the page fetches any of them — so every
+one falls through to `system-ui` / `ui-monospace`. The app has never actually
+rendered in its own typeface. Two ways to fix it, and it needs a decision
+rather than a default:
+
+- A `<link>` to Google Fonts is one line, and wrong for this product: a
+  self-hosted internal tool on a locked-down network would block it and sit
+  waiting on the request every page load.
+- Self-hosting the woff2 files under `public/fonts/` is the right answer for
+  a self-hosted app. All three are OFL-licensed, so redistribution is fine.
+  It means carrying ~200–400 KB of binary assets in the repo.
+
+## Per-workspace status (update as phases complete)
+
+| Workspace | Status vs. Lumen BI reference |
+|---|---|
+| Design tokens (colors/radius/fonts) | **Corrected** — cobalt primary, amber scoped to measures/calc only, 2-4px radii (no pills), Space Grotesk/Inter Tight/JetBrains Mono. See `docs/design-mapping.md`. |
+| Application shell | **Rebuilt this phase** — nav regrouped to DATA/MODEL/BUILD/PRESENT exactly as specified, header decluttered into WorkspaceHeader + StatusIndicator + single primary action + UserMenu, responsive drawers below 1280px. See Phase 1 shell report. |
+| Report | **Rebuilt, plus Matrix added (2026-08-21).** Multi-page, multi-visual freeform canvas replacing the single-table pivot paradigm. Matrix now renders for real: expandable row hierarchy, nested column headers, row subtotals, Total column, grand total, stepped/tabular layout — reusing `cellValueFor` so it can never disagree with the Pivot Builder. Remaining honest gaps: Treemap/Waterfall/Funnel/Gauge/Map still pickable but not rendered; Date/Range slicers fall back to list/dropdown; no column subtotals for outer column levels (leaf columns + one overall Total only). |
+| Model | **Rebuilt this phase** — Model Explorer (Tables/Measures/Hierarchies/Parameters/Roles, search, expand/collapse), table/column properties panels, active/inactive relationships, New Relationship modal, real Validate check (0%-match, many-to-many, disconnected tables, ambiguous paths), professional measure editor (home table, description, display folder, format). See Phase 3 report for honest gaps (Hierarchies/Parameters/Roles are real CRUD but not enforced/wired into Report; no true SQL primary-key discovery — kept the existing join-key proxy since real PK discovery is untestable here). |
+| Data | **Verified this session, one real gap filled.** 3-column layout (grouped Data Sources with real connection status / searchable+sortable Preview / Column Information panel). Explicit state machine (loading/success/no-rows/connection-failed/metadata-failed) so states can't contradict each other. Added a real per-column value filter (distinct from row search), which the spec calls out separately but was missing. See Phase 4 report for detail. |
+| Transform | **Built this phase** — the applied-steps pipeline that Phase 0 flagged as the largest gap now exists: 4-panel layout (Queries+Applied Steps / Preview / Properties / generated M), 14 genuinely implemented transforms, step reorder/delete with full replay-from-source, and results loadable into the table picker. Pre-existing statistical Calculations tools preserved intact under the Analysis and Fields tabs. Honest gaps: M pane is generated-and-read-only (no M parser); step configs are create/delete rather than editable in place; Merge Queries expands columns directly instead of Power Query's separate "Expanded Table" step. |
+| SQL | Done this phase — status badge, numeric-column emphasis, Explain Plan, Save as View all added and tested |
+| Scale / aggregation | **Wired up (2026-08-21).** The Report render path now asks SQL Server to GROUP BY instead of downloading the fact table, whenever doing so cannot change the answer. Falls back to the in-browser engine otherwise, and the header says which engine produced what is on screen. See `docs/volume-spike-findings.md` for why, and the rules below for when it declines. |
+| Sign-in page | **Rebuilt (2026-08-21).** Was still on the pre-correction palette — its own hex blue, 12px radii, gradient button, generic Inter — so it looked like a different product from the app it opens. Now uses the same token block verbatim, two-panel layout (what the product is / the form), password reveal, and a properly styled SQL-credentials disclosure. Four CSS classes it referenced (`.sql-toggle`, `.inline`, `.hint`, `.warn`) had never been defined, so that block and the failed-SQL-login warning were rendering as unstyled body text. |
+| Icons | **Systematised (2026-08-21).** `public/js/icons.js` is the single registry; emoji are gone from UI strings. Toasts carry a tone (`ok`/`warn`/`error`/`info`) that picks the icon and the colour instead of a glyph plus a hardcoded hex border, and they now stack instead of piling up on one another in the corner. |
+| Dashboard | Not covered by this mapping pass (Lumen BI reference doesn't show an equivalent workspace) |
+| Layout (Report Builder) | Not covered by this mapping pass (Lumen BI reference doesn't show an equivalent workspace) |
+
+See `docs/design-mapping.md` for the detailed per-workspace mapping this
+table summarizes.

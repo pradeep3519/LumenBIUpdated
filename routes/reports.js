@@ -36,7 +36,54 @@ function load() {
 
 function save(store) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
+  // Replace the snapshot atomically. A crash during serialization or write
+  // can no longer leave reports.json truncated and unreadable.
+  const temp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, JSON.stringify(store, null, 2));
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(temp, FILE);
+  } catch (err) {
+    try { fs.unlinkSync(temp); } catch (cleanupErr) { /* temp may not exist */ }
+    throw err;
+  }
+}
+
+// JSON is the configured report store. Serialize mutations across processes
+// sharing that file so two Node workers cannot load the same old snapshot and
+// overwrite each other's changes. Keep the lock short and recover stale locks
+// left by a crashed process.
+function storeMutation(handler) {
+  return (req, res, next) => {
+    const lock = `${FILE}.lock`;
+    let fd;
+    const deadline = Date.now() + 5000;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    try {
+      while (fd === undefined) {
+        try { fd = fs.openSync(lock, 'wx', 0o600); }
+        catch (err) {
+          if (err.code !== 'EEXIST') throw err;
+          try {
+            if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.unlinkSync(lock);
+          } catch (statErr) { if (statErr.code !== 'ENOENT') throw statErr; }
+          if (Date.now() >= deadline) return res.status(503).json({ error: 'Reports are busy saving. Please retry.' });
+          Atomics.wait(pause, 0, 0, 10);
+        }
+      }
+      return handler(req, res, next);
+    } catch (err) {
+      return next(err);
+    } finally {
+      if (fd !== undefined) {
+        try { fs.closeSync(fd); } catch (closeErr) { /* already closed */ }
+        try { fs.unlinkSync(lock); } catch (unlinkErr) { /* stale-lock recovery handles it */ }
+      }
+    }
+  };
 }
 
 const me = req => (req.session && req.session.user) || null;
@@ -95,7 +142,7 @@ router.get('/api/reports/:id', (req, res) => {
 
 /* ── Create ─────────────────────────────────────────────────────────────── */
 
-router.post('/api/reports', (req, res) => {
+router.post('/api/reports', storeMutation((req, res) => {
   const user = me(req);
   const { name, data, workspaceId } = req.body || {};
   if (!name || !String(name).trim()) return res.status(400).json({ error: 'Give the report a name.' });
@@ -117,11 +164,11 @@ router.post('/api/reports', (req, res) => {
   };
   save(store);
   res.json(summarise(store.reports[id], user));
-});
+}));
 
 /* ── Update (saves the DRAFT only) ──────────────────────────────────────── */
 
-router.put('/api/reports/:id', (req, res) => {
+router.put('/api/reports/:id', storeMutation((req, res) => {
   const user = me(req);
   const store = load();
   const existing = store.reports[req.params.id];
@@ -136,14 +183,14 @@ router.put('/api/reports/:id', (req, res) => {
   existing.savedBy = user.username;
   save(store);
   res.json(summarise(existing, user));
-});
+}));
 
 /* ── Publish / Unpublish ────────────────────────────────────────────────── */
 
 // Publishing deep-copies the draft. Storing a reference instead would mean
 // the next draft edit silently mutated what viewers see, which is exactly
 // the failure this whole mechanism exists to prevent.
-router.post('/api/reports/:id/publish', (req, res) => {
+router.post('/api/reports/:id/publish', storeMutation((req, res) => {
   const user = me(req);
   const store = load();
   const report = store.reports[req.params.id];
@@ -156,9 +203,9 @@ router.post('/api/reports/:id/publish', (req, res) => {
   report.publishedBy = user.username;
   save(store);
   res.json(summarise(report, user));
-});
+}));
 
-router.post('/api/reports/:id/unpublish', (req, res) => {
+router.post('/api/reports/:id/unpublish', storeMutation((req, res) => {
   const user = me(req);
   const store = load();
   const report = store.reports[req.params.id];
@@ -171,11 +218,11 @@ router.post('/api/reports/:id/unpublish', (req, res) => {
   report.publishedBy = null;
   save(store);
   res.json(summarise(report, user));
-});
+}));
 
 /* ── Delete ─────────────────────────────────────────────────────────────── */
 
-router.delete('/api/reports/:id', (req, res) => {
+router.delete('/api/reports/:id', storeMutation((req, res) => {
   const user = me(req);
   const store = load();
   const existing = store.reports[req.params.id];
@@ -186,7 +233,7 @@ router.delete('/api/reports/:id', (req, res) => {
   delete store.reports[req.params.id];
   save(store);
   res.json({ ok: true });
-});
+}));
 
 /* ── Migration ──────────────────────────────────────────────────────────── */
 

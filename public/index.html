@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231769d8'/%3E%3Crect x='6' y='6' width='20' height='5' rx='2' fill='white'/%3E%3Crect x='6' y='13' width='6' height='13' rx='1' fill='white' opacity='.65'/%3E%3Crect x='14' y='13' width='12' height='5' rx='1' fill='white' opacity='.45'/%3E%3Crect x='14' y='20' width='12' height='6' rx='1' fill='white' opacity='.45'/%3E%3C/svg%3E"/>
 <title>Pivot Reporter</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="vendor/html2canvas.min.js"></script>
 <script src="calc-engine.js"></script>
 <style>
 /* Design tokens live in css/tokens.css, shared with login.html. */
@@ -960,6 +960,17 @@ tr.rb-group-row td:hover{background:var(--row-hover);}
   overflow: hidden;
 }
 
+.lm-view-enter { animation: lm-view-enter 160ms ease-out both; }
+@keyframes lm-view-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-view-enter { animation-duration: 1ms; }
+}
+body.lm-studio-mode .lm-sidebar { display: none; }
+body.lm-studio-mode .app-shell { min-width: 0; }
+
 .app, .model-layout, .dash-layout, .rb-layout, .q-layout, .calc-layout {
   height: auto;
   flex: 1 1 0;
@@ -1327,6 +1338,7 @@ body.ws-readonly .rpt-resize-handle{display:none;}
         <span class="ws-role-badge" id="workspaceRoleBadge"></span>
         <span class="c-sep">/</span>
         <span class="c-cur" id="workspaceTitle">Home</span>
+        <button class="lm-btn ghost" id="lmStudioExitBtn" style="display:none;" title="Return to Home">Exit Studio</button>
       </div>
 
       <div class="lm-doc-actions">

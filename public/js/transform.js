@@ -635,11 +635,48 @@ function renderTransformProperties() {
   if (step.error) html += `<div class="join-warn" style="border-color:var(--danger);margin-bottom:10px;">${escHtml(step.error)}</div>`;
   html += '<div class="rpt-props-label">Configuration</div>';
   Object.entries(step.config).forEach(([k, v]) => {
-    html += `<div class="rpt-props-section"><div class="rpt-props-label">${escHtml(k)}</div>
-      <div class="model-hint" style="margin:0;font-family:var(--font-mono);word-break:break-word;">${escHtml(Array.isArray(v) ? v.join(', ') : String(v))}</div></div>`;
+    const id = `tfStepConfig_${k}`;
+    const label = k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+    if (Array.isArray(v)) {
+      const structured = v.some(item => item && typeof item === 'object');
+      html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">${escHtml(label)}</label>
+        <textarea class="field-search tf-config-input" id="${escAttr(id)}" data-key="${escAttr(k)}" data-structured="${structured}" rows="3" style="width:100%;resize:vertical;">${escHtml(structured ? JSON.stringify(v, null, 2) : v.join(', '))}</textarea>
+        <div class="model-hint" style="margin:4px 0 0;">${structured ? 'Edit as JSON.' : 'Separate items with commas.'}</div></div>`;
+    } else {
+      const options = ({
+        type: ['number', 'text', 'date'], op: ['equals', 'not equals', 'contains', 'greater than', 'less than', 'is null', 'is not null'],
+        dir: ['asc', 'desc'], direction: ['down', 'up'], agg: ['sum', 'avg', 'min', 'max', 'count']
+      })[k];
+      const input = options
+        ? `<select class="field-search tf-config-input" id="${escAttr(id)}" data-key="${escAttr(k)}" style="width:100%;">${options.map(o => `<option value="${o}"${String(v) === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`
+        : `<input class="field-search tf-config-input" id="${escAttr(id)}" data-key="${escAttr(k)}" value="${escAttr(v ?? '')}" style="width:100%;"${typeof v === 'number' ? ' inputmode="decimal"' : ''}/>`;
+      html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">${escHtml(label)}</label>${input}</div>`;
+    }
   });
-  html += `<div style="font-size:11px;color:var(--muted);margin-top:10px;">Step settings are fixed once created — delete and re-add to change them. Reordering with the arrows in the steps list is supported and re-runs the whole pipeline.</div>`;
+  html += `<div style="font-size:11px;color:var(--muted);margin-top:10px;">Changes apply when you leave a field and replay this step and all following steps from the source.</div>`;
   host.innerHTML = html;
+  host.querySelectorAll('.tf-config-input').forEach(input => {
+    input.addEventListener('change', () => {
+      const key = input.dataset.key;
+      const oldValue = step.config[key];
+      if (Array.isArray(oldValue)) {
+        if (input.dataset.structured === 'true') {
+          try {
+            const parsed = JSON.parse(input.value);
+            if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('Expected an array of objects.');
+            step.config[key] = parsed;
+          } catch (err) { input.value = JSON.stringify(oldValue, null, 2); showToast(err.message || 'Invalid JSON', 'warn'); return; }
+        } else step.config[key] = input.value.split(',').map(x => x.trim()).filter(Boolean);
+      }
+      else if (typeof oldValue === 'number') {
+        const parsed = Number(input.value);
+        if (!Number.isFinite(parsed)) { input.value = String(oldValue); showToast('Enter a valid number', 'warn'); return; }
+        step.config[key] = parsed;
+      } else step.config[key] = input.value;
+      step.error = null;
+      refreshTransform();
+    });
+  });
 }
 
 // ── Expression / M code (bottom) ─────────────────────────────────────────

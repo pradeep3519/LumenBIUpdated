@@ -392,18 +392,64 @@ function lmNewRelationship() {
   if (canvas) canvas.animate([{ outline: '2px solid var(--accent)' }, { outline: '2px solid transparent' }], { duration: 1100 });
 }
 
-function lmAutodetectRelationships() {
+async function lmAutodetectRelationships() {
   if (typeof autoRelate !== 'function' || typeof modelCards === 'undefined') { showToast('Model canvas not ready', 'info'); return; }
+  if (!modelCards.length) { showToast('Add tables to the model canvas first', 'info'); return; }
   const before = (typeof relationships !== 'undefined' ? relationships.length : 0);
   let tried = 0;
+  const canvasTables = new Set(modelCards.map(card => card.table));
+
+  // SQL Server knows the exact key even when the two column names differ.
+  // Use those constraints before falling back to the existing name matcher.
+  try {
+    const { relationships: discovered = [] } = await fetchApi('/api/metadata/relationships');
+      // SQL Server reports one row per column in a foreign key. Keep all
+      // columns from the same constraint together so composite keys remain
+      // an ANDed set of join clauses in the model.
+      const constraints = new Map();
+      for (const rel of discovered) {
+        const key = rel.name || `${rel.from && rel.from.table}:${rel.from && rel.from.column}->${rel.to && rel.to.table}:${rel.to && rel.to.column}`;
+        if (!constraints.has(key)) constraints.set(key, { ...rel, clauses: [] });
+        constraints.get(key).clauses.push({ fromCol: rel.from.column, toCol: rel.to.column });
+      }
+      for (const rel of constraints.values()) {
+      const fromTable = rel.from && rel.from.table;
+      const toTable = rel.to && rel.to.table;
+      if (!canvasTables.has(fromTable) || !canvasTables.has(toTable)) continue;
+      const pairExists = relationships.some(existing =>
+        (existing.fromTable === fromTable && existing.toTable === toTable)
+        || (existing.fromTable === toTable && existing.toTable === fromTable));
+      if (pairExists) continue;
+      relationships.push({
+        id: 'rel' + (relSeq++), fromTable, toTable,
+          clauses: rel.clauses,
+        type: 'left', active: true,
+      });
+    }
+  } catch (e) {
+    // Name-based detection remains available when the server has no SQL
+    // metadata backend (sample mode, older deployments, or local accounts).
+  }
+
   for (let i = 0; i < modelCards.length; i++) {
     for (let j = i + 1; j < modelCards.length; j++) {
       tried++;
-      try { autoRelate(modelCards[i].key, modelCards[j].key); } catch (e) { /* pair has no obvious key */ }
+      const a = modelCards[i].table, b = modelCards[j].table;
+      const linked = relationships.some(rel =>
+        (rel.fromTable === a && rel.toTable === b)
+        || (rel.fromTable === b && rel.toTable === a));
+      if (!linked) {
+        try { autoRelate(a, b); } catch (e) { /* pair has no obvious key */ }
+      }
     }
   }
   const added = (typeof relationships !== 'undefined' ? relationships.length : 0) - before;
-  if (typeof renderModel === 'function') renderModel();
+  if (added) {
+    renderModelCanvas();
+    renderJoinEditor();
+    populateTableSelect();
+    invalidateAndRefresh();
+  }
   showToast(added
     ? `Autodetect added ${added} relationship${added === 1 ? '' : 's'} from ${tried} table pairs`
     : `Checked ${tried} table pairs — no new matching keys found`, added ? 'ok' : 'info');

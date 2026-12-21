@@ -160,6 +160,12 @@ async function syncFromSqlServer(pool) {
   }
   await backend.markStale(seenKeys);
 
+  // Older versions briefly exposed the SQL backend's own relationship table
+  // as a reportable dataset. Remove its cached catalogue entry as well as
+  // excluding it from future discovery, otherwise it remains in the picker
+  // as a stale table after upgrading.
+  await backend.removeTable('sql:dbo.AppRelationshipMetadata');
+
   let relCount = 0;
   try {
     const fks = await schemaDiscovery.discoverForeignKeys(pool);

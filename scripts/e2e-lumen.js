@@ -15,14 +15,6 @@ const USER = process.env.PIVOT_USER || 'e2etest';
 const PASS = process.env.PIVOT_PASS || 'e2etest123';
 const SHOTS = path.join(__dirname, '..', 'docs', 'lumen');
 
-const CDN_LOCAL = {
-  'chart.umd.min.js': 'chart.js/dist/chart.umd.js',
-  'xlsx.full.min.js': 'xlsx/dist/xlsx.full.min.js',
-  'jspdf.umd.min.js': 'jspdf/dist/jspdf.umd.min.js',
-  'jspdf.plugin.autotable.min.js': 'jspdf-autotable/dist/jspdf.plugin.autotable.min.js',
-  'html2canvas.min.js': 'html2canvas/dist/html2canvas.min.js',
-};
-
 let failures = 0;
 const check = (label, cond, detail) => {
   if (cond) console.log(`  ok    ${label}`);
@@ -52,16 +44,6 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   const badRequests = [];
   page.on('response', r => { if (r.status() >= 500) badRequests.push(r.status() + ' ' + new URL(r.url()).pathname); });
 
-  await page.route('https://cdnjs.cloudflare.com/**', route => {
-    const name = route.request().url().split('/').pop();
-    const rel = CDN_LOCAL[name];
-    const local = rel && path.join(__dirname, '..', 'node_modules', rel);
-    if (local && fs.existsSync(local)) {
-      return route.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(local) });
-    }
-    return route.continue();
-  });
-
   console.log('\nLumen shell — full walk\n');
 
   // ── Sign-in page ───────────────────────────────────────────────────────
@@ -70,6 +52,10 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   // css/ is opened up explicitly and nothing else is.
   const pub = await page.request.get(BASE + '/css/tokens.css');
   check('tokens.css is served without a session', pub.status() === 200, 'status=' + pub.status());
+  for (const asset of ['/vendor/xlsx.full.min.js', '/vendor/jspdf.umd.min.js', '/vendor/jspdf.plugin.autotable.min.js', '/vendor/chart.umd.js', '/vendor/html2canvas.min.js']) {
+    const r = await page.request.get(BASE + asset, { maxRedirects: 0 });
+    check(`${asset} is served locally`, r.status() === 200, 'status=' + r.status());
+  }
   for (const guarded of ['/index.html', '/js/home.js']) {
     const r = await page.request.get(BASE + guarded, { maxRedirects: 0 });
     check(`${guarded} still requires a session`, r.status() >= 300 && r.status() < 400, 'status=' + r.status());
@@ -189,6 +175,28 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('light theme is the default', shell.theme === 'light', 'theme=' + shell.theme + ' body bg=' + shell.bg);
 
   // ── Each destination ───────────────────────────────────────────────────
+  await page.evaluate(() => lmGoto('home'));
+  await page.locator('#homeQuick [data-go="report"]').click();
+  const studio = await page.evaluate(() => ({
+    view: lmCurrentView,
+    title: document.getElementById('workspaceTitle').textContent,
+    mode: document.body.classList.contains('lm-studio-mode'),
+    navHidden: getComputedStyle(document.getElementById('lmSidebar')).display === 'none',
+    exitVisible: getComputedStyle(document.getElementById('lmStudioExitBtn')).display !== 'none',
+  }));
+  check('Create report opens a focused Report Studio',
+    studio.view === 'report' && studio.title === 'Report Studio' && studio.mode && studio.navHidden && studio.exitVisible,
+    JSON.stringify(studio));
+  await page.locator('#lmStudioExitBtn').click();
+  const exitedStudio = await page.evaluate(() => ({
+    view: lmCurrentView,
+    mode: document.body.classList.contains('lm-studio-mode'),
+    navVisible: getComputedStyle(document.getElementById('lmSidebar')).display !== 'none',
+  }));
+  check('Exit Studio returns to Home and restores navigation',
+    exitedStudio.view === 'home' && !exitedStudio.mode && exitedStudio.navVisible,
+    JSON.stringify(exitedStudio));
+
   const DESTS = [
     { id: 'home', needs: ['#homeRecentList', '#homeWorkspaces', '#homeAskSuggestions'], ribbon: false },
     { id: 'explore', needs: ['#explorePicker', '#exploreKpis', '#exploreContrib', '#exploreAnalysis'], ribbon: '#exploreRibbon' },

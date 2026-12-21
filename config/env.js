@@ -14,6 +14,7 @@ const env = {
   // Session
   SESSION_SECRET: process.env.SESSION_SECRET || null, // validated below
   SESSION_MAX_AGE_HOURS: Number(process.env.SESSION_MAX_AGE_HOURS) || 12,
+  sessionsDir: process.env.SESSIONS_DIR || require('path').join(__dirname, '..', 'data', 'sessions'),
 
   // Database
   db: {

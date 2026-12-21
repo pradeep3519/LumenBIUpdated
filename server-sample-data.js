@@ -370,7 +370,7 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(env.PORT, async () => {
+async function startSampleServer() {
   await metadataStore.initFileBackendOnly();
   for (const [key, t] of Object.entries(TABLES)) {
     sampleData.registerTable(key, t.rows);
@@ -382,10 +382,13 @@ app.listen(env.PORT, async () => {
     await metadataStore.registerSampleTable({ key, label: t.label, columns });
   }
   await uploads.reconcileWithMetadataStore();
-
   const total = Object.values(TABLES).reduce((a, t) => a + t.rows.length, 0);
-  console.log(`\n✅  Pivot Reporter running at http://localhost:${env.PORT}`);
-  console.log(`    ${Object.keys(TABLES).length} tables, ${total} rows of sample hedge fund data\n`);
-  Object.entries(TABLES).forEach(([k, t]) => console.log(`    • ${k.padEnd(17)} ${String(t.rows.length).padStart(5)} rows`));
-  console.log('');
-});
+  app.listen(env.PORT, () => {
+    console.log(`\nPivot Reporter running at http://localhost:${env.PORT}`);
+    console.log(`    ${Object.keys(TABLES).length} tables, ${total} rows of sample hedge fund data\n`);
+    Object.entries(TABLES).forEach(([k, t]) => console.log(`    � ${k.padEnd(17)} ${String(t.rows.length).padStart(5)} rows`));
+    console.log('');
+  });
+}
+
+startSampleServer().catch(e => { console.error('[startup] sample initialization failed:', e); process.exitCode = 1; });

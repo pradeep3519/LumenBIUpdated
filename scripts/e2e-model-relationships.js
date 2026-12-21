@@ -62,18 +62,33 @@ const check = (label, cond, detail) => {
   const rel = await page.evaluate(async () => {
     await fetchTableForModel('sample:Holdings');
     await fetchTableForModel('sample:Funds');
-    relationships = [{
-      id: 'r1', fromTable: 'sample:Holdings', toTable: 'sample:Funds',
-      clauses: [{ fromCol: 'FundID', toCol: 'FundID' }], type: 'left', active: true,
-    }];
+    modelCards = [
+      { table: 'sample:Holdings', x: 0, y: 0 },
+      { table: 'sample:Funds', x: 250, y: 0 },
+    ];
+    relationships = [];
+    const realFetchApi = fetchApi;
+    fetchApi = async url => url === '/api/metadata/relationships'
+      ? { relationships: [{
+          from: { table: 'sample:Holdings', column: 'FundID' },
+          to: { table: 'sample:Funds', column: 'FundID' },
+          source: 'discovered',
+        }] }
+      : realFetchApi(url);
+    await lmAutodetectRelationships();
+    fetchApi = realFetchApi;
     invalidateModelJoins();
     return {
       holdings: tableCache['sample:Holdings'].rows.length,
       funds: tableCache['sample:Funds'].rows.length,
+      relationshipCount: relationships.length,
+      joinColumn: relationships[0]?.clauses?.[0]?.fromCol,
       related: tablesAreRelated(['sample:Holdings', 'sample:Funds']),
       unrelated: tablesAreRelated(['sample:Holdings', 'sample:Investors']),
     };
   });
+  check('autodetect uses the SQL-discovered key for tables on the canvas',
+    rel.relationshipCount === 1 && rel.joinColumn === 'FundID', JSON.stringify(rel));
   check('the two tables read as related', rel.related === true, JSON.stringify(rel));
   check('an unrelated pair still reads as unrelated', rel.unrelated === false, JSON.stringify(rel));
 

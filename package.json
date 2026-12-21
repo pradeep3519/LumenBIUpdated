@@ -9,7 +9,7 @@
     "diagnose": "node diagnose.js",
     "testdb": "node test-db.js",
     "adduser": "node scripts/add-user.js",
-    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:charts",
+    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts",
     "test:matrix": "node scripts/test-matrix-visual.js",
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
@@ -25,6 +25,8 @@
     "test:dax": "node scripts/test-dax.js && node scripts/test-dax-lineage.js",
     "e2e:dax": "node scripts/e2e-dax.js && node scripts/e2e-dax-editor.js && node scripts/e2e-dax-columns.js",
     "test:sample-tables": "node scripts/test-sample-tables.js",
+    "test:schema": "node scripts/test-schema-discovery.js",
+    "test:model-autodetect": "node scripts/test-model-autodetect.js",
     "test:charts": "node scripts/test-bkcharts.js"
   },
   "dependencies": {

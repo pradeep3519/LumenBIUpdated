@@ -10,12 +10,14 @@
 
 const express = require('express');
 const session = require('express-session');
+const FileSessionStore = require('../services/fileSessionStore');
 const { env } = require('../config/env');
 const { verifyLogin, designatedRole } = require('../services/users');
 const userPools = require('../services/userPools');
 
 function sessionMiddleware() {
   return session({
+    store: new FileSessionStore(env.sessionsDir),
     secret: env.SESSION_SECRET || 'dev-only-insecure-secret-set-SESSION_SECRET-in-.env',
     resave: false,
     saveUninitialized: false,
@@ -31,7 +33,17 @@ function sessionMiddleware() {
 // API routes get a 401 JSON body (so the frontend can redirect itself);
 // page routes get redirected straight to /login.
 function requireAuth(req, res, next) {
-  if (req.session && req.session.user) return next();
+  if (req.session && req.session.user) {
+    // The app session can survive a restart, but a SQL pool cannot: its
+    // password is deliberately memory-only. Fail closed and ask for login.
+    if (req.session.user.source === 'sql' && !userPools.hasPool(req.sessionID)) {
+      return req.session.destroy(() => {
+        if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Your SQL session expired. Sign in again.' });
+        res.redirect('/login');
+      });
+    }
+    return next();
+  }
   if (req.path.startsWith('/api/')) {
     return res.status(401).json({ error: 'Not signed in.' });
   }

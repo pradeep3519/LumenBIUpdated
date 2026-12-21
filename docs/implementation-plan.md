@@ -62,9 +62,13 @@ nothing" rather than adding more surface.
   is now gone** (HedgeFundDemo is available), so this is newly doable.
 
 ### Phase 5 — Transform
-- **Step configs can't be edited in place** — you must delete and recreate a
-  step to change a filter value, losing its pipeline position. I had started
-  this (`STEP_EDIT_FIELDS` schema) but it isn't in v2 and was unfinished.
+- ~~Step configs can't be edited in place~~ **DONE (2026-12-21).** The
+  selected step's Properties panel now edits its configuration in place;
+  changes replay the pipeline from source. String lists use comma-separated
+  values, structured aggregation lists use JSON, and invalid numeric/JSON
+  edits are rejected without changing the step. Verified with
+  `node --check public/js/transform.js`. Browser checks were attempted but
+  the environment denied localhost access; see the session result.
 - **Merge Queries has no separate "Expanded Table" step** — it flattens
   immediately, so you can't choose which columns to bring in.
 - **M pane is generated and read-only.** Recommend keeping it that way: M is

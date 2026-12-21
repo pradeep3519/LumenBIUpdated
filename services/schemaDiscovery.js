@@ -23,7 +23,9 @@ function inferKind(sqlType) {
 // Tables/views owned by SQL Server itself, or by this app's own metadata
 // store — never offer these as pivotable data.
 const EXCLUDED_SCHEMAS = new Set(['sys', 'INFORMATION_SCHEMA']);
-const EXCLUDED_OBJECTS = new Set(['AppTableMetadata', 'AppColumnMetadata']);
+const EXCLUDED_OBJECTS = new Set([
+  'AppTableMetadata', 'AppColumnMetadata', 'AppRelationshipMetadata',
+]);
 
 async function discoverSqlObjects(pool) {
   // information_schema is portable across SQL Server versions and is exactly

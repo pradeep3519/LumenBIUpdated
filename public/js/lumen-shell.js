@@ -41,6 +41,7 @@ const LM_NAV = [
 ];
 
 let lmCurrentView = 'home';
+let lmStudioMode = false;
 
 function lmNavDef(id) { return LM_NAV.find(n => n.id === id); }
 
@@ -59,11 +60,32 @@ function renderLumenNav() {
   });
 }
 
+function lmAnimateView(id) {
+  const def = lmNavDef(id);
+  const pageIds = {
+    pivot: 'pivotViewWrap', model: 'modelViewWrap', data: 'dataViewWrap',
+    calc: 'calcViewWrap', query: 'queryViewWrap', dash: 'dashViewWrap',
+    report: 'reportViewWrap',
+  };
+  const targetId = def && def.legacy ? pageIds[def.legacy]
+    : id === 'home' ? 'homeViewWrap' : 'exploreViewWrap';
+  const target = targetId && document.getElementById(targetId);
+  if (!target || target.style.display === 'none') return;
+  target.classList.remove('lm-view-enter');
+  void target.offsetWidth;
+  target.classList.add('lm-view-enter');
+  target.addEventListener('animationend', () => target.classList.remove('lm-view-enter'), { once: true });
+}
+
 // Routing. Legacy destinations delegate to the hidden tab; the two new ones
 // hide every .view-page and show their own.
 function lmGoto(id) {
   const def = lmNavDef(id);
   if (!def) return;
+  if (lmStudioMode && id !== 'report') {
+    lmStudioMode = false;
+    document.body.classList.remove('lm-studio-mode');
+  }
   const home = document.getElementById('homeViewWrap');
   const explore = document.getElementById('exploreViewWrap');
 
@@ -81,11 +103,31 @@ function lmGoto(id) {
     if (id === 'explore' && typeof renderExplore === 'function') renderExplore();
   }
 
+  lmAnimateView(id);
+
   lmCurrentView = id;
   document.querySelectorAll('.lm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.lmView === id));
   updateWorkspaceTitle(id);
   lmSyncTopbarForView(id);
   try { localStorage.setItem('lmView', id); } catch (e) { /* ignore */ }
+}
+
+// A new report opens in a focused studio surface. It reuses the existing
+// Report workspace and its save/publish controls while hiding the nav rail.
+function openReportStudio() {
+  if (typeof newReport !== 'function' || !newReport()) return false;
+  lmStudioMode = true;
+  document.body.classList.add('lm-studio-mode');
+  const title = document.getElementById('workspaceTitle');
+  if (title) title.textContent = 'Report Studio';
+  lmSyncTopbarForView('report');
+  return true;
+}
+
+function closeReportStudio() {
+  lmStudioMode = false;
+  document.body.classList.remove('lm-studio-mode');
+  lmGoto('home');
 }
 
 // The legacy listener calls updateWorkspaceTitle() with ITS names ('pivot',
@@ -120,6 +162,8 @@ function lmSyncTopbarForView(id) {
   if (publish) publish.style.display = authoring ? '' : 'none';
   const sel = document.getElementById('tableSelect');
   if (sel) sel.style.display = (id === 'home') ? 'none' : '';
+  const exit = document.getElementById('lmStudioExitBtn');
+  if (exit) exit.style.display = lmStudioMode ? '' : 'none';
 }
 
 // ── Save state ────────────────────────────────────────────────────────────
@@ -316,6 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
   on('lmCollapseBtn', lmToggleSidebar);
+  on('lmStudioExitBtn', closeReportStudio);
   on('lmUndoBtn', lmUndo);
   on('lmRedoBtn', lmRedo);
   on('lmThemeBtn', lmToggleTheme);

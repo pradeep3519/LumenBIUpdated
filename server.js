@@ -117,9 +117,7 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(env.PORT, async () => {
-  console.log(`\n✅  Pivot Reporter running at http://localhost:${env.PORT}`);
-  console.log(`    Database: ${dbConfig.database || '(not set)'} on ${dbConfig.server}${dbConfig.port ? ':' + dbConfig.port : ''}`);
+async function initializeServerData() {
   try {
     const pool = await getPool();
     console.log('    Database connection OK');
@@ -127,13 +125,21 @@ app.listen(env.PORT, async () => {
     const { tableCount, relationshipCount } = await metadataStore.syncFromSqlServer(pool);
     console.log(`    Discovered ${tableCount} table(s)/view(s), ${relationshipCount} foreign-key relationship(s)`);
     await uploads.reconcileWithMetadataStore();
-    console.log('');
   } catch (e) {
-    console.log(`\n⚠️  Could not connect to SQL Server: ${e.message}`);
-    console.log('    Run  node test-db.js  to find out why. Falling back to local metadata storage —');
-    console.log('    uploaded spreadsheets still work; re-run "npm start" once the connection is fixed');
-    console.log('    to discover your SQL tables.\n');
+    console.log(`\nCould not connect to SQL Server: ${e.message}`);
+    console.log('    Falling back to local metadata storage; SQL tables will be unavailable until restart.\n');
     await metadataStore.initFileBackendOnly();
     await uploads.reconcileWithMetadataStore();
   }
-});
+}
+
+async function startServer() {
+  await initializeServerData();
+  app.listen(env.PORT, () => {
+    console.log(`\nPivot Reporter running at http://localhost:${env.PORT}`);
+    console.log(`    Database: ${dbConfig.database || '(not set)'} on ${dbConfig.server}${dbConfig.port ? ':' + dbConfig.port : ''}`);
+    console.log('');
+  });
+}
+
+startServer().catch(e => { console.error('[startup] initialization failed:', e); process.exitCode = 1; });

@@ -118,7 +118,7 @@ async function renderHome() {
     // "Create report" has to start a report, not just open the canvas — the
     // canvas is still showing whichever report was loaded last.
     quick.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
-      if (b.dataset.go === 'report' && typeof newReport === 'function') newReport();
+      if (b.dataset.go === 'report' && typeof openReportStudio === 'function') openReportStudio();
       else lmGoto(b.dataset.go);
     }));
   }
