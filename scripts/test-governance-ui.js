@@ -5,13 +5,13 @@ const { JSDOM } = require('jsdom');
 const fs = require('fs');
 const BASE = 'http://localhost:3000';
 
-// Every script index.html loads, in the same order. A name missing here is
-// fetched over the network instead of being inlined, and without a session
-// cookie that returns the login page — which then fails to parse as JS.
-const FILES = ['icons', 'state', 'viz-theme', 'boot', 'filters', 'filter-bar', 'pivot-builder', 'exports',
-  'calculations', 'calculated-columns', 'measures', 'transform', 'report-builder', 'report-canvas',
-  'report-canvas-ui', 'report-canvas-panels', 'report-matrix', 'sql-query', 'model', 'data-view', 'dashboard',
-  'team-features', 'governance', 'server-aggregate', 'shell', 'metadata-admin', 'command-palette', 'viz-pane'];
+// Every local script index.html loads is inlined, in page order. The list is
+// read from index.html itself: a hand-kept copy went stale every time a file
+// was added, and a missed file is fetched without a session cookie, gets the
+// login page back and reports as "Unexpected token '<'".
+const SCRIPT_SRCS = [...fs.readFileSync('public/index.html', 'utf8')
+  .matchAll(/<script src="([^"]+)"><\/script>/g)]
+  .map(m => m[1]).filter(src => !/^https?:/.test(src));
 
 const results = [];
 function check(label, actual, expected) {
@@ -31,11 +31,11 @@ async function login(user) {
 async function bootAs(cookie) {
   let html = fs.readFileSync('public/index.html', 'utf8');
   html = html.replace(/<script src="https:[^>]*><\/script>/g, '');
-  html = html.replace('<script src="calc-engine.js"></script>',
-    '<script>' + fs.readFileSync('public/calc-engine.js', 'utf8') + '</script>');
-  FILES.forEach(f => {
-    html = html.replace(`<script src="js/${f}.js"></script>`,
-      '<script>' + fs.readFileSync(`public/js/${f}.js`, 'utf8') + '</script>');
+  SCRIPT_SRCS.forEach(src => {
+    // A function replacement, so "$" in the inlined source is not read as a
+    // replacement pattern.
+    const body = fs.readFileSync(`public/${src}`, 'utf8').replace(/<\/script/gi, '<\\/script');
+    html = html.replace(`<script src="${src}"></script>`, () => '<script>' + body + '</script>');
   });
   const errors = [];
   const dom = new JSDOM(html, {

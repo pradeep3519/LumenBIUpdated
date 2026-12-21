@@ -1,12 +1,12 @@
 const express = require('express');
 const cors = require('cors');
+const { apiNotFound, errorHandler } = require('./middleware/errors');
 const path = require('path');
 
 const { env, validate } = require('./config/env');
 const { sessionMiddleware, requireAuth, router: authRoutes } = require('./middleware/auth');
 const { hasAnyUsers } = require('./services/users');
 const uploadRoutes = require('./routes/upload');
-const workspaceRoutes = require('./routes/workspace');
 const internalRoutes = require('./routes/internal');
 const computeRoutes = require('./routes/compute');
 const workspacesRoutes = require('./routes/workspaces');
@@ -51,6 +51,9 @@ app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'log
 // Without this, /login renders unstyled: express.static sits after
 // requireAuth, so its own <link> was answered with a 302 back to /login.
 app.use('/css', express.static(path.join(__dirname, 'public', 'css')));
+// vendor/ holds the five open-source browser libraries the app ships (Chart.js,
+// SheetJS, jsPDF, jsPDF-AutoTable, html2canvas). Same reasoning: no data in it.
+app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor')));
 
 app.use(requireAuth);
 app.use(express.static(path.join(__dirname, 'public')));
@@ -61,17 +64,18 @@ app.use(uploadRoutes);
 // makes it usable as a verification environment. scripts/test-governance.js
 // needs these routes; before this it could only run against a live database.
 //
-// Order matters and mirrors server.js: the legacy workspace routes below also
-// answer /api/workspaces (with saved-report payloads), so they must come last
-// or they shadow the real ones.
-//
 // routes/aggregate.js is deliberately NOT mounted here: server-side GROUP BY
 // needs a database by definition, and its capability endpoint already tells
 // the frontend it is unavailable, so the in-browser engine is used instead.
 app.use(workspacesRoutes);
 app.use(reportsRoutes);
-app.use(workspaceRoutes);
 app.use(computeRoutes);
+// The frontend asks this before every Report render to choose an engine.
+// Answer it plainly: there is no database here, so the browser aggregates.
+// (Unmounted, it used to get index.html back with a 200.)
+app.get('/api/aggregate/capability', (req, res) => {
+  res.json({ available: false, perUserConnection: false, identity: null });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SAMPLE HEDGE FUND DATA
@@ -366,9 +370,13 @@ const metadataRoutes = require('./routes/metadata');
 app.use(apiRoutes);
 app.use(metadataRoutes);
 
+// Unknown /api/ paths answer 404 JSON; everything else is client-side view
+// routing and gets the app shell. Thrown errors end in errorHandler.
+app.use(apiNotFound);
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+app.use(errorHandler);
 
 async function startSampleServer() {
   await metadataStore.initFileBackendOnly();

@@ -17,7 +17,7 @@
    =========================================================================== */
 
 const { chromium } = require('playwright');
-const BASE = process.env.PIVOT_BASE || 'http://localhost:3111';
+const BASE = process.env.PIVOT_BASE || process.env.PIVOT_URL || 'http://localhost:3111';
 let fails = 0;
 const check = (label, cond, detail) => {
   if (cond) console.log('  ok    ' + label);
@@ -25,7 +25,7 @@ const check = (label, cond, detail) => {
 };
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || process.env.PW_CHROME || undefined });
   const page = await b.newPage({ viewport: { width: 1600, height: 950 } });
   const consoleErrors = [];
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });

@@ -13,7 +13,7 @@
    =========================================================================== */
 
 const { chromium } = require('playwright');
-const BASE = process.env.PIVOT_BASE || 'http://localhost:3111';
+const BASE = process.env.PIVOT_BASE || process.env.PIVOT_URL || 'http://localhost:3111';
 let fails = 0;
 const check = (label, cond, detail) => {
   if (cond) console.log('  ok    ' + label);
@@ -21,7 +21,7 @@ const check = (label, cond, detail) => {
 };
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || process.env.PW_CHROME || undefined });
   const page = await b.newPage({ viewport: { width: 1600, height: 950 } });
   const consoleErrors = [];
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
@@ -143,9 +143,17 @@ const check = (label, cond, detail) => {
     const strategies = Object.keys(expect);
     const got = {};
     const pct = {};
+    // Strategy exists in several tables. A real visual says which one it
+    // grouped by (its column lineage, see claude/dax-column-lineage.md); this
+    // stands in for a visual grouped by Funds[Strategy]. Without it the
+    // bridge picks a table on its own, and if that is Holdings[Strategy] then
+    // ALL(Funds) rightly leaves the filter in place and every cell reads 100%.
+    const fundsKey = [...document.querySelectorAll('#tableSelect option')]
+      .map(o => o.value).find(k => /(^|:)Funds$/.test(k));
+    const lineage = fundsKey ? { Strategy: fundsKey } : undefined;
     strategies.forEach(s => {
-      got[s] = evaluateMeasure('mx1', [], { Strategy: s });
-      pct[s] = evaluateMeasure('mx2', [], { Strategy: s });
+      got[s] = evaluateMeasure('mx1', [], { Strategy: s }, lineage);
+      pct[s] = evaluateMeasure('mx2', [], { Strategy: s }, lineage);
     });
     const grand = evaluateMeasure('mx1', [], {});
 

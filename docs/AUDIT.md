@@ -1,0 +1,228 @@
+# Lumen BI repository audit
+
+Audit date: 2026-12-21. Base commit: `137e5ac` ("Bound raw SQL table loads for
+previews"). Branch with fixes: `feature/lumen-stability-overhaul`.
+
+This file is the audit the master development instruction asks for. It
+records what the code actually does, what was broken, what has been fixed on
+this branch, and what is still open. `PROJECT_STATUS.md` at the repo root is
+the short running status; this is the reasoning behind it.
+
+## 1. How the audit was done
+
+- Read `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/` and the project docs.
+- Read the server: `server.js`, `server-sample-data.js`, `config/`,
+  `middleware/`, `routes/`, `services/`.
+- Ran every existing test suite before changing anything, to get a baseline.
+- Reproduced each security issue over HTTP against a running sample server
+  before fixing it, then added a test that fails without the fix.
+- Re-ran everything after the fixes.
+
+`LumenBI_Project_Brief_for_Codex.md`, which the instruction says to read
+first, is not in the repository or the uploads. The audit used the repo docs
+and the instruction itself as the product direction instead.
+
+## 2. What the application is today
+
+| Layer | What it is |
+|---|---|
+| Server | Node 22, Express 4, about 3,000 lines across `routes/` and `services/` |
+| Frontend | One `public/index.html` plus 50 plain `<script>` files sharing global scope, about 25,000 lines. No bundler, no framework, no TypeScript |
+| Auth | Session cookie (`express-session`, file-backed store in `data/sessions/`). Sign-in tries the credential as a SQL Server login first, then a local account from `data/users.json` |
+| Data | SQL Server through `mssql` (shared pool plus one pool per signed-in SQL login), CSV/Excel uploads, built-in sample data |
+| Metadata and reports | JSON files under `data/` (workspaces, memberships, reports, metadata), or SQL Server tables for metadata |
+| Calculation | In-browser pivot engine, a DAX subset engine (`dax-*.js`), server-side GROUP BY for SQL tables (`/api/aggregate`) |
+| Optional | Python sidecar in `pyservice/` for joins and pivots |
+| Tests | 10 Node suites (`npm test`), 6 Playwright suites (`npm run e2e`) |
+
+Workspaces covered by the UI: Home, Data, Model, Transform, SQL Lab, Report
+(multi-page canvas), Dashboard, Report Builder (layout), Explore, admin
+screens. That already maps closely to the product structure in the
+instruction (Home / Data / Model / Transform / SQL Lab / Report Studio /
+Published Reports / Administration).
+
+## 3. Baseline test results (before any change)
+
+| Suite | Result | Cause |
+|---|---|---|
+| `npm test` | **Failed** at `test:governance` | Test needed a running server it does not start; once running, it asserted exactly 3 workspaces but the committed `data/workspaces.json` holds 4 |
+| `test-governance-ui.js` | **4 failures**, 22 JS errors each | Hand-kept list of page scripts was 22 files out of date, so those files were fetched without a session and parsed the login page as JavaScript |
+| `npm run e2e` | **5 of 6 suites failed** | Mix of harness drift (inconsistent env vars, browser path, a table label the test hard-coded) and one real defect (see F6) |
+
+None of these were caught because the suites need a running sample server
+and a test user that nothing creates. Section 7 has the exact setup.
+
+## 4. Findings
+
+Severity: **Critical** means data exposure or permission bypass. **High**
+means wrong behaviour users will hit. **Medium** means a weakness or a trap
+for the next developer. **Low** is hygiene.
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| F1 | Critical | Any signed-in user could read any report by id through `GET /api/workspaces/:id`, bypassing workspace membership and draft rules | **Fixed** |
+| F2 | Critical | Data preview and SQL Lab always ran as the shared service account, even for people signed in with their own SQL login, so SQL Server permissions did not apply there | **Fixed** |
+| F3 | High | SQL Lab read-only guard let `SELECT ... INTO`, `OPENROWSET`, `OPENQUERY`, `WAITFOR` and multi-statement batches hidden after a comment through, and wrongly blocked harmless queries | **Fixed** |
+| F4 | High | No limit on failed sign-ins: unlimited password guessing | **Fixed** |
+| F5 | High | Unknown `/api/` paths returned `index.html` with status 200; thrown errors and bad JSON bodies returned Express's HTML error page with a stack trace | **Fixed** |
+| F6 | High | Sample mode never answered `/api/aggregate/capability`; the frontend got HTML on every Report render | **Fixed** |
+| F7 | Medium | Deleting a workspace left its reports behind in `reports.json` | **Fixed** |
+| F8 | Medium | `workspaces.json` written in place; a crash mid-write would empty every membership | **Fixed** |
+| F9 | Medium | Test harness broken in several places (section 3) | **Fixed** |
+| F10 | Medium | `data/sessions/` not git-ignored: session files could be committed | **Fixed** |
+| F11 | Medium | `data/workspaces.json` (live workspace and membership state) is tracked in git, and the tests rewrite it | Open, needs a coordinated step (see section 6) |
+| F12 | Medium | Uploads are global: every user sees every upload and any user can delete any upload | Open |
+| F13 | Medium | Session cookie has no `secure` flag and the app has no `trust proxy` setting, so it is not ready to sit behind an HTTPS reverse proxy | Open |
+| F14 | Low | `public/js/Test governance ui.js`: an old copy of a test, served to browsers | **Fixed** (removed) |
+| F15 | Low | `Claude outputs/` holds a generated PDF committed to the repo | Open, left in place |
+| F16 | Low | e2e runs overwrite the tracked screenshots in `docs/` | Open |
+| F17 | Low | `cors()` with default options on a same-origin app. Not exploitable as configured (no credentials allowed), but unnecessary | Open |
+
+### F1. Report read bypass through the legacy route
+
+`routes/workspace.js` predates workspaces. It served
+`GET/POST/PUT/DELETE /api/workspaces[/:id]` for reports, reading
+`data/reports.json` directly. When the governed `routes/workspaces.js` and
+`routes/reports.js` arrived, they were mounted first and shadowed four of the
+five handlers. `GET /api/workspaces/:id` was never shadowed. It returned the
+full report body to anyone signed in, checking only an old `isPrivate` flag.
+
+Reproduced: alice saved a draft in Finance. carol, a member of no workspace,
+got 403 from `/api/reports/:id` and **200 with the report data** from
+`/api/workspaces/:id`.
+
+Fix: the legacy router serves no routes now. Its one useful job, migrating
+an old single-slot `data/workspace.json`, runs once at startup in
+`server.js` before workspace setup, so the migrated report is adopted into
+the default workspace like any other legacy report. The frontend never
+called these routes. Regression checks are in `scripts/test-governance.js`.
+
+### F2. SQL routes ignored the person's own SQL login
+
+Sign-in treats the SQL Server login as the account, and keeps a pool per
+session so "your database permissions apply from the first query". Only
+`/api/aggregate` used it. `/api/data` (Data preview, Transform, Model),
+`/api/query` and `/api/query/explain` (SQL Lab) called `getPool()`, the
+shared service account, for everyone. A login refused SELECT on a table could
+read it through Data preview or SQL Lab.
+
+Fix: `services/connectionFor.js` is the single place that picks the
+connection, and all four routes use it. The raw-row cache is keyed by that
+identity, so one person's rows are never served to another. A SQL permission
+error now returns 403 instead of 500. `scripts/test-sql-routes.js` checks
+each route with stubbed pools.
+
+People signed in with a **local** account still use the shared account. That
+is the existing design for `AUTH_MODE=both`, not changed here.
+
+### F3. SQL Lab guard
+
+Moved to `services/sqlGuard.js`. It strips comments, strings and quoted
+identifiers before scanning, requires a single SELECT/WITH statement, and
+refuses keywords that write, execute, reach other servers or files, or stall
+the server. Fewer false refusals as well: `WHERE Action = 'DELETE'` and a
+query starting with a comment now run. 19 cases in
+`scripts/test-sql-routes.js`.
+
+This is a guard against accidents. The real boundary is the SQL login the
+query runs as, which F2 now gets right. The service account in `.env` should
+have read-only rights.
+
+### F4. Sign-in throttling
+
+`services/loginThrottle.js`: 8 failures per (address, username) or 40 per
+address within 15 minutes returns 429 with `Retry-After`. Success clears the
+account counter. An unreachable SQL Server is not counted as a wrong guess.
+In memory, so per process; several instances behind a load balancer would
+need a shared store. Behind a reverse proxy, `trust proxy` must be set or
+every user shares the proxy's address (see F13).
+
+### F5 and F6. Error responses
+
+`middleware/errors.js` adds a JSON 404 for unknown `/api/` paths and a final
+error handler: JSON for API calls, no stack traces, a clear message for
+invalid JSON. Turning the silent 200 into a real 404 exposed F6, which the
+sample server now answers with `{ available: false }`.
+
+### F7 and F8. Workspace store
+
+Deleting a workspace now deletes its reports under the report store's file
+lock and reports how many went. `services/workspaces.js` writes through a
+temp file and rename, the same way `routes/reports.js` already did.
+
+## 5. Areas checked and found sound
+
+- Session regeneration on sign-in (prevents session fixation), `httpOnly`
+  and `sameSite=lax` cookies, session destroyed and SQL pool closed on
+  sign-out.
+- A SQL session whose pool was lost in a restart fails closed and asks for
+  sign-in again, rather than silently falling back to the shared account.
+- Server-side aggregation builds parameterised SQL against an allow-list of
+  known columns. 24 injection and correctness checks pass.
+- Report permission model (viewer / contributor / admin, draft vs published,
+  last-admin protection) holds at the HTTP level: 35 checks.
+- Frontend: the `innerHTML` call sites spot-checked escape data with
+  `escHtml` / `escAttr` / `bkEsc`. This was a sample, not a full XSS review.
+- Upload size limit (25 MB) and extension filter are in place.
+
+## 6. Open items and recommended next steps
+
+In priority order:
+
+1. **F11, live data in git.** `git rm --cached data/workspaces.json` plus a
+   `.gitignore` entry is the fix, but pulling that commit **deletes the file
+   in every existing checkout**, which wipes workspaces and memberships on
+   any machine running from a clone. Do it with a release note: back up the
+   file, pull, restore it. Not done on this branch for that reason.
+2. **F13, HTTPS readiness.** Add `TRUST_PROXY` and `COOKIE_SECURE` env
+   settings, set `app.set('trust proxy', ...)` and `cookie.secure` from
+   them. Needed before any cloud deployment.
+3. **F12, upload ownership.** Scope uploads to a workspace or owner, and
+   restrict delete to the owner or an admin.
+4. **UI/UX phase.** Not started on this branch. `CLAUDE.md` records the
+   remaining gaps per workspace; the open font-loading decision there (self-
+   host the woff2 files) is the cheapest visible improvement.
+5. **Performance.** `docs/volume-spike-findings.md` has real measurements up
+   to 2M rows: in-browser pivoting is fine to 100k, painful at 500k to 1M,
+   and crashes at 2M. Server-side aggregation is the answer already in
+   place for SQL tables. Not re-measured on this branch; 10M-row testing
+   needs a SQL Server instance.
+
+### On the target technology stack
+
+The instruction lists a long-term stack (React/TypeScript/Vite, ASP.NET
+Core, DuckDB, Polars, PostgreSQL, Azure). Based on the code, a rewrite now
+would not pay for itself:
+
+- The working product is 25,000 lines of frontend with deliberate behaviour
+  (DAX filter context, lineage, governance) and 760+ test checks pinning it
+  down. A rewrite throws away that verification.
+- The real scale limit is moving rows to the browser, and the fix for it
+  (push aggregation to the database) is already built for SQL Server.
+  DuckDB would be the natural engine for uploads and Parquet files, which
+  today live in memory, and can be added behind the existing
+  `/api/aggregate` contract without changing the frontend.
+- The frontend's actual pain is global-scope scripts. Introducing a bundler
+  (Vite) with ES modules, one workspace at a time, gets code splitting and
+  type checking without a framework rewrite.
+
+That is a recommendation, not a decision taken here.
+
+## 7. How to run the full test suite
+
+```
+npm ci
+echo SESSION_SECRET=any-local-value > .env
+node -e "const u=require('./services/users');(async()=>{await u.addUser('sysadmin','pw','admin');for(const n of ['alice','bob','carol'])await u.addUser(n,'pw');await u.addUser('e2etest','e2etest123','admin')})()"
+npm run start:sample &          # port 3000
+
+npm test                        # Node suites
+PIVOT_URL=http://localhost:3000 npm run e2e   # browser suites
+```
+
+If Playwright's own Chromium is not installed, point `CHROMIUM_PATH` (or
+`PW_CHROME`) at a Chromium binary. The e2e runs rewrite the screenshots under
+`docs/`; discard those changes unless the UI change was intended.
+
+Result on this branch: `npm test` passes all 10 suites plus the 2 new ones;
+`npm run e2e` passes all 6 browser suites.

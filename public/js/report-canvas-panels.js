@@ -100,6 +100,8 @@ function fieldTicked(inUse, name, tableKey, visualTableKey, isMeasure, v) {
 function tableNodeEl(opts) {
   const node = document.createElement('div');
   node.className = 'pbi-table-node';
+  // The key is stable; the label is whatever the data source calls itself.
+  node.dataset.key = opts.key;
 
   // A search narrows to what matched, so folding it shut would hide the
   // answer the user just asked for — expand everything while searching.

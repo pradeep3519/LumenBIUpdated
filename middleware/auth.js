@@ -14,6 +14,7 @@ const FileSessionStore = require('../services/fileSessionStore');
 const { env } = require('../config/env');
 const { verifyLogin, designatedRole } = require('../services/users');
 const userPools = require('../services/userPools');
+const loginThrottle = require('../services/loginThrottle');
 
 function sessionMiddleware() {
   return session({
@@ -201,13 +202,26 @@ router.post('/api/login', async (req, res) => {
   // The credential is checked BEFORE the session is regenerated, so a failed
   // attempt rotates nothing. That leaves a successful SQL pool filed under
   // the pre-regeneration id, which rekeySession moves across below.
+  const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+  const waitSeconds = loginThrottle.check(ip, username);
+  if (waitSeconds) {
+    res.set('Retry-After', String(waitSeconds));
+    const minutes = Math.ceil(waitSeconds / 60);
+    return res.status(429).json({
+      error: `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    });
+  }
+
   const probeSessionId = req.sessionID;
   const result = await authenticate(probeSessionId, username, password);
 
   if (!result.user) {
     await userPools.closeForSession(probeSessionId);
+    // An unreachable server is not a wrong guess, so it is not counted.
+    if ((result.status || 401) === 401) loginThrottle.recordFailure(ip, username);
     return res.status(result.status || 401).json({ error: result.error });
   }
+  loginThrottle.recordSuccess(ip, username);
 
   req.session.regenerate(err => {
     if (err) {

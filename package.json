@@ -9,7 +9,7 @@
     "diagnose": "node diagnose.js",
     "testdb": "node test-db.js",
     "adduser": "node scripts/add-user.js",
-    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts",
+    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts && npm run test:sql-routes && npm run test:login-throttle",
     "test:matrix": "node scripts/test-matrix-visual.js",
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
@@ -27,7 +27,9 @@
     "test:sample-tables": "node scripts/test-sample-tables.js",
     "test:schema": "node scripts/test-schema-discovery.js",
     "test:model-autodetect": "node scripts/test-model-autodetect.js",
-    "test:charts": "node scripts/test-bkcharts.js"
+    "test:charts": "node scripts/test-bkcharts.js",
+    "test:sql-routes": "node scripts/test-sql-routes.js",
+    "test:login-throttle": "node scripts/test-login-throttle.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

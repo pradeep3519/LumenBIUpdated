@@ -13,22 +13,13 @@ const express = require('express');
 const { sql, getPool } = require('../config/db');
 const aggregateQuery = require('../services/aggregateQuery');
 const userPools = require('../services/userPools');
+const { connectionFor } = require('../services/connectionFor');
 const { env } = require('../config/env');
 
 const router = express.Router();
 
-// Which connection should this query run on?
-//
-// If the person signed in with their own SQL credentials, theirs — that is
-// the whole point. Otherwise the shared service account, which is how the app
-// behaves today and keeps this a non-breaking addition rather than a flag day.
-async function connectionFor(req) {
-  const sid = req.sessionID;
-  if (userPools.hasPool(sid)) {
-    return { pool: userPools.getPoolForSession(sid), identity: req.session.user.username, perUser: true };
-  }
-  return { pool: await getPool(), identity: 'shared-service-account', perUser: false };
-}
+// Which connection a query runs on lives in services/connectionFor.js, shared
+// with every other SQL route so they cannot drift apart again.
 
 router.post('/api/aggregate', async (req, res) => {
   const started = Date.now();

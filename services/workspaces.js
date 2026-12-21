@@ -49,9 +49,19 @@ function load() {
   }
 }
 
+// Write-then-rename, so a crash mid-write cannot leave workspaces.json
+// truncated. A corrupt file loads as an empty store, which would drop every
+// membership at once.
 function save(store) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
+  const temp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(store, null, 2));
+    fs.renameSync(temp, FILE);
+  } catch (err) {
+    try { fs.unlinkSync(temp); } catch (cleanupErr) { /* temp may not exist */ }
+    throw err;
+  }
 }
 
 const norm = u => String(u || '').toLowerCase();

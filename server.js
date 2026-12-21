@@ -12,6 +12,7 @@
 
 const express = require('express');
 const cors = require('cors');
+const { apiNotFound, errorHandler } = require('./middleware/errors');
 const path = require('path');
 
 const { env, validate } = require('./config/env');
@@ -22,7 +23,7 @@ const metadataStore = require('./services/metadataStore');
 const uploads = require('./services/uploads');
 const apiRoutes = require('./routes/api');
 const uploadRoutes = require('./routes/upload');
-const workspaceRoutes = require('./routes/workspace');
+const { migrateOldWorkspaceFile } = require('./routes/workspace');
 const metadataRoutes = require('./routes/metadata');
 const internalRoutes = require('./routes/internal');
 const computeRoutes = require('./routes/compute');
@@ -43,6 +44,9 @@ if (envProblems.length || dbProblems.length) {
 // request rather than lazily, so there is never a window where a report
 // exists that no permission check can match.
 try {
+  // The pre-report single save slot, if one is still lying around, becomes an
+  // ordinary report first, so the adoption below picks it up too.
+  migrateOldWorkspaceFile();
   const wsvc = require('./services/workspaces');
   const { listUsernames } = require('./services/users');
   const all = listUsernames();
@@ -98,6 +102,9 @@ app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'log
 // Without this, /login renders unstyled: express.static sits after
 // requireAuth, so its own <link> was answered with a 302 back to /login.
 app.use('/css', express.static(path.join(__dirname, 'public', 'css')));
+// vendor/ holds the five open-source browser libraries the app ships (Chart.js,
+// SheetJS, jsPDF, jsPDF-AutoTable, html2canvas). Same reasoning: no data in it.
+app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor')));
 
 // Everything past this point requires a session.
 app.use(requireAuth);
@@ -107,15 +114,18 @@ app.use(uploadRoutes);
 app.use(workspacesRoutes);   // real workspaces + membership
 app.use(reportsRoutes);      // workspace-scoped reports (draft/publish)
 app.use(aggregateRoutes);    // server-side GROUP BY, on the user's own connection
-app.use(workspaceRoutes);    // legacy /api/workspaces report endpoints, kept until the frontend migrates
 app.use(metadataRoutes);
 app.use(computeRoutes);
 
 // Catch-all for client-side view routing. Express 5 needs '/{*path}'; on
 // Express 4 (what this app uses) '*' is correct.
+// Unknown /api/ paths answer 404 JSON; everything else is client-side view
+// routing and gets the app shell. Thrown errors end in errorHandler.
+app.use(apiNotFound);
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+app.use(errorHandler);
 
 async function initializeServerData() {
   try {

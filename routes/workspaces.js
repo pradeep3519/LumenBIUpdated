@@ -67,7 +67,10 @@ router.put('/api/workspaces/:id', (req, res) => {
 router.delete('/api/workspaces/:id', requireSystemAdmin, (req, res) => {
   try {
     ws.deleteWorkspace(req.params.id);
-    res.json({ ok: true });
+    // Required here rather than at the top: routes/reports.js requires this
+    // module's service too, and the report store is only needed on delete.
+    const removedReports = require('./reports').deleteReportsInWorkspace(req.params.id);
+    res.json({ ok: true, removedReports });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }

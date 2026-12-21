@@ -93,11 +93,20 @@ gets implemented. It applies to every phase after Phase 0.
   machine with no internet access: `scripts/e2e-*.js` intercept the CDN URLs
   and serve `node_modules` copies when present, and fall through to the real
   CDN when not. None of this ships to the browser at runtime.
-- **`scripts/test-governance-ui.js` holds its own list of every script
-  `index.html` loads.** A new file added to the page must be added there too.
-  Miss it and the test fetches that script over HTTP without a session
-  cookie, gets the login page back, and reports it as a JS syntax error —
-  which looks like a bug in the new file rather than a stale list.
+- **`scripts/test-governance-ui.js` reads the page's script list from
+  `index.html` itself** (it used to keep its own copy, which went 22 files
+  stale).
+- **Running the suites needs setup nothing does for you** (users `sysadmin`,
+  `alice`, `bob`, `carol` with password `pw`, `e2etest`/`e2etest123`, a
+  running `npm run start:sample`). The exact commands are in
+  `docs/AUDIT.md` section 7. The e2e scripts accept `PIVOT_URL` or
+  `PIVOT_BASE`, and `CHROMIUM_PATH` or `PW_CHROME`.
+- **Every SQL route picks its connection through
+  `services/connectionFor.js`.** Never call `getPool()` from a route that
+  runs a query for a user: it is the shared service account and ignores the
+  person's own SQL permissions. `scripts/test-sql-routes.js` checks this.
+- **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
+  audit behind it. Update the status file when a session ends.
 
 ## Server-side aggregation — the rules it will not break
 

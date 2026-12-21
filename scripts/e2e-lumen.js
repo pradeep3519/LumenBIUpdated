@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const BASE = process.env.PIVOT_URL || 'http://localhost:3111';
+const BASE = process.env.PIVOT_URL || process.env.PIVOT_BASE || 'http://localhost:3111';
 const USER = process.env.PIVOT_USER || 'e2etest';
 const PASS = process.env.PIVOT_PASS || 'e2etest123';
 const SHOTS = path.join(__dirname, '..', 'docs', 'lumen');

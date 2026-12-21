@@ -55,33 +55,41 @@ function save(store) {
 // JSON is the configured report store. Serialize mutations across processes
 // sharing that file so two Node workers cannot load the same old snapshot and
 // overwrite each other's changes. Keep the lock short and recover stale locks
-// left by a crashed process.
+// left by a crashed process. Throws a STORE_BUSY error if the lock cannot be
+// had within five seconds.
+function withStoreLock(fn) {
+  const lock = `${FILE}.lock`;
+  let fd;
+  const deadline = Date.now() + 5000;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  try {
+    while (fd === undefined) {
+      try { fd = fs.openSync(lock, 'wx', 0o600); }
+      catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        try {
+          if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.unlinkSync(lock);
+        } catch (statErr) { if (statErr.code !== 'ENOENT') throw statErr; }
+        if (Date.now() >= deadline) throw Object.assign(new Error('Reports are busy saving. Please retry.'), { code: 'STORE_BUSY' });
+        Atomics.wait(pause, 0, 0, 10);
+      }
+    }
+    return fn();
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch (closeErr) { /* already closed */ }
+      try { fs.unlinkSync(lock); } catch (unlinkErr) { /* stale-lock recovery handles it */ }
+    }
+  }
+}
+
 function storeMutation(handler) {
   return (req, res, next) => {
-    const lock = `${FILE}.lock`;
-    let fd;
-    const deadline = Date.now() + 5000;
-    const pause = new Int32Array(new SharedArrayBuffer(4));
     try {
-      while (fd === undefined) {
-        try { fd = fs.openSync(lock, 'wx', 0o600); }
-        catch (err) {
-          if (err.code !== 'EEXIST') throw err;
-          try {
-            if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.unlinkSync(lock);
-          } catch (statErr) { if (statErr.code !== 'ENOENT') throw statErr; }
-          if (Date.now() >= deadline) return res.status(503).json({ error: 'Reports are busy saving. Please retry.' });
-          Atomics.wait(pause, 0, 0, 10);
-        }
-      }
-      return handler(req, res, next);
+      return withStoreLock(() => handler(req, res, next));
     } catch (err) {
+      if (err.code === 'STORE_BUSY') return res.status(503).json({ error: err.message });
       return next(err);
-    } finally {
-      if (fd !== undefined) {
-        try { fs.closeSync(fd); } catch (closeErr) { /* already closed */ }
-        try { fs.unlinkSync(lock); } catch (unlinkErr) { /* stale-lock recovery handles it */ }
-      }
     }
   };
 }
@@ -241,6 +249,7 @@ router.delete('/api/reports/:id', storeMutation((req, res) => {
 // invisible to every permission check. Adopt them into the default
 // workspace rather than leaving them stranded.
 function migrateLegacyReports(defaultWorkspaceId) {
+  return withStoreLock(() => {
   const store = load();
   let moved = 0;
   Object.values(store.reports).forEach(r => {
@@ -260,7 +269,23 @@ function migrateLegacyReports(defaultWorkspaceId) {
   });
   if (moved) save(store);
   return moved;
+  });
+}
+
+// Deleting a workspace deletes the reports in it. Left behind, they were
+// unreachable through any permission check yet still sitting in the file,
+// and a workspace that later reused the id (a restored workspaces.json, for
+// instance) would silently inherit them.
+function deleteReportsInWorkspace(workspaceId) {
+  return withStoreLock(() => {
+    const store = load();
+    const doomed = Object.values(store.reports).filter(r => r.workspaceId === workspaceId);
+    doomed.forEach(r => { delete store.reports[r.id]; });
+    if (doomed.length) save(store);
+    return doomed.length;
+  });
 }
 
 module.exports = router;
 module.exports.migrateLegacyReports = migrateLegacyReports;
+module.exports.deleteReportsInWorkspace = deleteReportsInWorkspace;

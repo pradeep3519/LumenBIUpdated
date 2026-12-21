@@ -35,11 +35,14 @@ function check(label, actual, expected) {
   // Make the run repeatable. This test asserts on exact workspace counts and
   // on unique names, so leftovers from a previous run turn every later check
   // into a cascade of confusing failures. Clear only what this test creates.
+  let baseline = 0;
   {
     const existing = await as('sysadmin', '/api/workspaces');
     for (const w of (existing.body.workspaces || [])) {
       if (w.name === 'Finance' || w.name === 'Operations') {
         await as('sysadmin', `/api/workspaces/${w.id}`, { method: 'DELETE' });
+      } else {
+        baseline++;
       }
     }
   }
@@ -59,9 +62,11 @@ function check(label, actual, expected) {
   check('cannot grant access to a non-existent user', ghost.status, 400);
 
   console.log('\n── Workspace visibility is scoped per user ──');
-  // sysadmin sees 3: the default "General" created at startup, plus the two
-  // created above. Members see only what they were granted.
-  for (const [u, expected] of [['alice', 1], ['bob', 1], ['carol', 0], ['sysadmin', 3]]) {
+  // sysadmin sees every workspace that already existed (at least the default
+  // "General") plus the two created above. Members see only what they were
+  // granted. Counting the baseline keeps this true on a data file that has
+  // other workspaces in it, instead of assuming a pristine install.
+  for (const [u, expected] of [['alice', 1], ['bob', 1], ['carol', 0], ['sysadmin', baseline + 2]]) {
     const r = await as(u, '/api/workspaces');
     check(`${u} sees ${expected} workspace(s)`, r.body.workspaces.length, expected);
   }
@@ -119,6 +124,21 @@ function check(label, actual, expected) {
   await as('sysadmin', `/api/reports/${opsRep.body.id}/publish`, { method: 'POST' });
   check('alice cannot see a published report in a workspace she is not in', (await as('alice', `/api/reports/${opsRep.body.id}`)).status, 403);
   check('alice\u2019s unfiltered report list excludes it', (await as('alice', '/api/reports')).body.reports.filter(r => r.workspaceId === OPS).length, 0);
+
+  console.log('\n── No back door through the old /api/workspaces/:id report route ──');
+  // That legacy route read data/reports.json directly and checked only an
+  // old isPrivate flag, so a non-member could read any report by id.
+  const legacy = await as('carol', `/api/workspaces/${opsRep.body.id}`);
+  check('non-member gets no report body from /api/workspaces/:id', !!(legacy.body && legacy.body.data), false);
+  check('...not even a published one in a workspace she is not in', legacy.status === 200, false);
+
+  console.log('\n── Deleting a workspace deletes its reports ──');
+  const tmp = await as('sysadmin', '/api/workspaces', { method: 'POST', body: JSON.stringify({ name: 'Scratch ' + Date.now() }) });
+  const tmpRep = await as('sysadmin', '/api/reports', { method: 'POST', body: JSON.stringify({ name: 'Scratch report', workspaceId: tmp.body.id, data: { v: 9 } }) });
+  const del = await as('sysadmin', `/api/workspaces/${tmp.body.id}`, { method: 'DELETE' });
+  check('workspace deleted', del.status, 200);
+  check('the delete reports how many reports went with it', del.body.removedReports, 1);
+  check('its report is gone, not orphaned', (await as('sysadmin', `/api/reports/${tmpRep.body.id}`)).status, 404);
 
   console.log('\n── Last-admin protection ──');
   check('cannot remove the only admin', (await as('sysadmin', `/api/workspaces/${FIN}/members/sysadmin`, { method: 'DELETE' })).status, 400);

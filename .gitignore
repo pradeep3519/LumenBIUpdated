@@ -5,3 +5,10 @@ data/workspace.json
 data/reports.json
 data/metadata.json
 data/uploads/
+
+# Runtime state written by the server. Session files carry signed-in users'
+# session data and must never be committed.
+data/sessions/
+data/*.lock
+data/*.tmp
+data/reports.json.lock

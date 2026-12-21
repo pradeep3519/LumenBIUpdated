@@ -16,11 +16,12 @@ const sampleData = require('../services/sampleData');
 const cache = require('../services/cache');
 const userPools = require('../services/userPools');
 const tablePermissions = require('../services/tablePermissions');
+const { connectionFor, isPermissionError } = require('../services/connectionFor');
 
 const CACHE_MS = 60 * 1000;
 const MAX_RAW_ROWS = Math.max(1, parseInt(process.env.MAX_RAW_ROWS || '50000', 10));
 const MAX_QUERY_ROWS = 50000;
-const WRITE_KEYWORDS = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|EXEC|EXECUTE|MERGE|GRANT|REVOKE|BACKUP|RESTORE|SHUTDOWN|SP_|XP_)\b/i;
+const { checkReadOnly } = require('../services/sqlGuard');
 
 function toDateSafe(rows) {
   return rows.map(r => {
@@ -37,15 +38,14 @@ function inferColumnTypes(rows) {
   return { numeric, dimensions: cols.filter(c => !numeric.includes(c)) };
 }
 
-// `identity` scopes the cache to one person's database access. Today every
-// request still uses the one service account, so this is belt-and-braces —
-// but it is the piece that has to already be right on the day each user
-// connects with their own SQL login, because at that point two people
-// asking for the same table can legitimately get different rows.
-async function loadSqlTable(table, identity) {
+// `conn` is the request's connection from connectionFor(): the person's own
+// SQL login when they have one, otherwise the shared service account. The
+// cache is keyed by that identity, because two people asking for the same
+// table can legitimately get different rows (or none).
+async function loadSqlTable(table, conn) {
+  const { pool, identity } = conn;
   const cached = cache.get(table.tableKey, CACHE_MS, identity);
   if (cached) return cached;
-  const pool = await getPool();
   // Raw-row consumers (Data/Transform/Model browser paths) get a bounded
   // sample. Report visuals that can be aggregated still use /api/aggregate
   // and never materialise the fact table here.
@@ -59,7 +59,7 @@ async function loadSqlTable(table, identity) {
 // branches ultimately answer the same question — "what columns does this
 // table have, and which are measures" — from the SAME metadata store; only
 // where the row DATA itself lives (SQL Server vs. a parsed upload) differs.
-async function resolveTable(key, identity) {
+async function resolveTable(key, getConn) {
   if (!key) return null;
   const meta = await metadataStore.getTable(key);
   if (!meta || !meta.isEnabled) return null;
@@ -73,7 +73,7 @@ async function resolveTable(key, identity) {
     const rows = sampleData.getTable(key.slice('sample:'.length));
     return rows ? { rows, numeric, dimensions } : null;
   }
-  const rows = await loadSqlTable(meta, identity);
+  const rows = await loadSqlTable(meta, await getConn());
   return { rows, numeric, dimensions };
 }
 
@@ -158,7 +158,9 @@ router.get('/api/tables', async (req, res) => {
 router.get('/api/data', async (req, res) => {
   const key = req.query.table || await getDefaultKey();
   try {
-    const table = await resolveTable(key, req.session && req.session.user && req.session.user.username);
+    // The connection is only opened for SQL tables; uploads and sample data
+    // never touch SQL Server.
+    const table = await resolveTable(key, () => connectionFor(req));
     if (!table) return res.status(404).json({ error: `Unknown table "${key}".` });
     const requested = Math.min(parseInt(req.query.limit, 10) || MAX_RAW_ROWS, MAX_RAW_ROWS);
     const hasMore = table.rows.length > requested;
@@ -176,6 +178,9 @@ router.get('/api/data', async (req, res) => {
       refreshed: new Date().toISOString(),
     });
   } catch (e) {
+    if (isPermissionError(e)) {
+      return res.status(403).json({ error: `Your SQL login does not have permission to read this data. (${e.message})` });
+    }
     console.error('[/api/data]', e.message);
     res.status(500).json({ error: e.message });
   }
@@ -200,23 +205,19 @@ router.get('/api/fields', async (req, res) => {
 // exactly what you're about to change before you run it.
 router.post('/api/query', async (req, res) => {
   const text = String((req.body && req.body.sql) || '').trim().replace(/;\s*$/, '');
-  if (!text) return res.status(400).json({ error: 'The query is empty.' });
-  if (!/^(SELECT|WITH)\b/i.test(text)) {
-    return res.status(400).json({ error: 'Only SELECT queries are allowed here. Start with SELECT or WITH.' });
-  }
-  if (WRITE_KEYWORDS.test(text)) {
-    return res.status(400).json({ error: 'That query contains a keyword that could modify data, so it was blocked. Only read-only SELECT queries run here.' });
-  }
+  const refused = checkReadOnly(text);
+  if (refused) return res.status(400).json({ error: refused });
   const started = Date.now();
   try {
-    const pool = await getPool();
+    const { pool, perUser, identity } = await connectionFor(req);
     const result = await pool.request().query(text);
     let rows = result.recordset || [];
     const truncated = rows.length > MAX_QUERY_ROWS;
     if (truncated) rows = rows.slice(0, MAX_QUERY_ROWS);
     rows = toDateSafe(rows);
-    res.json({ rows, ...inferColumnTypes(rows), elapsedMs: Date.now() - started, truncated, maxRows: MAX_QUERY_ROWS });
+    res.json({ rows, ...inferColumnTypes(rows), elapsedMs: Date.now() - started, truncated, maxRows: MAX_QUERY_ROWS, ranAs: perUser ? identity : null });
   } catch (e) {
+    if (isPermissionError(e)) return res.status(403).json({ error: e.message });
     console.error('[/api/query]', e.message);
     res.status(500).json({ error: e.message });
   }
@@ -232,20 +233,16 @@ router.post('/api/query', async (req, res) => {
 // across requests in a pool.
 router.post('/api/query/explain', async (req, res) => {
   const text = String((req.body && req.body.sql) || '').trim().replace(/;\s*$/, '');
-  if (!text) return res.status(400).json({ error: 'The query is empty.' });
-  if (!/^(SELECT|WITH)\b/i.test(text)) {
-    return res.status(400).json({ error: 'Only SELECT queries are allowed here. Start with SELECT or WITH.' });
-  }
-  if (WRITE_KEYWORDS.test(text)) {
-    return res.status(400).json({ error: 'That query contains a keyword that could modify data, so it was blocked.' });
-  }
+  const refused = checkReadOnly(text);
+  if (refused) return res.status(400).json({ error: refused });
   try {
-    const pool = await getPool();
+    const { pool } = await connectionFor(req);
     const result = await pool.request().query(`SET SHOWPLAN_ALL ON; ${text}; SET SHOWPLAN_ALL OFF;`);
     const recordsets = result.recordsets || [result.recordset].filter(Boolean);
     const planRows = recordsets.length ? recordsets[recordsets.length - 1] : [];
     res.json({ plan: toDateSafe(planRows || []) });
   } catch (e) {
+    if (isPermissionError(e)) return res.status(403).json({ error: e.message });
     console.error('[/api/query/explain]', e.message);
     res.status(500).json({ error: e.message });
   }
