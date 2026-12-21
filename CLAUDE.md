@@ -111,6 +111,9 @@ gets implemented. It applies to every phase after Phase 0.
   (`services/tableAccess.js`) and answer "Unknown table" when it fails.
   That includes anything handing keys to the Python sidecar, which reads
   with the app's own access. `scripts/test-upload-scope.js` covers it.
+  The unfinished Power BI connector (`routes/powerbi.js`, not mounted) must
+  follow the same rule if it is ever wired in; note its `workspaceId` field
+  is the Power BI workspace, not the Lumen one.
 - **`data/workspaces.json` is not in git** (live state). Fresh installs and
   sample mode create a "General" workspace at start-up.
 - **"Create report" only checks what a new report clears**

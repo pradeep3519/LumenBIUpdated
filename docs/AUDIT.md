@@ -79,7 +79,8 @@ for the next developer. **Low** is hygiene.
 | F17 | Low | `cors()` with default options on a same-origin app. Not exploitable as configured (no credentials allowed), but unnecessary | Open |
 | F18 | High | "Create report" asked to discard unsaved changes after a mere table switch, depending on timing; the cause of an intermittent e2e failure | **Fixed** |
 | F19 | Low | The three UI fonts were named in the tokens but never loaded | **Fixed** (self-hosted) |
-| F20 | Medium | Tables pulled from Power BI are global, as uploads were before F12 | Open |
+| F20 | n/a | Raised as "Power BI tables are global". Wrong: the Power BI connector (`routes/powerbi.js`, `services/powerbi.js`) is not wired in. The router is not mounted, `env.powerbi` and `metadataStore.registerPowerBiTable` do not exist, and requiring the service throws. Nothing to scope | **Withdrawn**. Recorded as unfinished code (F22) |
+| F22 | Low | Unfinished Power BI connector sits in the repo and crashes if required | Open. When finished, it must store the owning Lumen workspace (its `workspaceId` field is the Power BI workspace) and route reads through `tableAccess` |
 | F21 | High | `/api/compute/join` and `/pivot` let any signed-in user have the Python sidecar read any table with the app's own access | **Fixed** (keys checked before the request leaves) |
 
 ### F1. Report read bypass through the legacy route
@@ -244,7 +245,8 @@ temp file and rename, the same way `routes/reports.js` already did.
 
 In priority order:
 
-1. **F20, Power BI tables.** Same treatment as uploads, if wanted.
+1. **F22, Power BI connector.** Either finish it (needs Azure credentials,
+   env settings, metadata registration, workspace scoping) or remove it.
 2. **Upload picker scope.** Optionally show only the current workspace's
    uploads in the table picker.
 3. **UI/UX phase.** Fonts are now loaded (F19). `CLAUDE.md` records the

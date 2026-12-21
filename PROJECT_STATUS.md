@@ -19,11 +19,11 @@ from "Next action".
 | Phase | State |
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
-| 2. Stabilisation | All critical and high findings fixed. Open: F20 (Power BI tables) and low-severity hygiene |
+| 2. Stabilisation | All critical and high findings fixed. Open: low-severity hygiene and the unfinished Power BI connector (F22) |
 | 3. UI/UX | Started: fonts load for the first time. Nothing else yet |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
 | 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
-| 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done. F20 open |
+| 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done |
 
 ## Completed on this branch
 
@@ -71,7 +71,9 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Known issues still open
 
-- F20: tables pulled from Power BI are visible to every user.
+- F22: the Power BI connector in `routes/powerbi.js` / `services/powerbi.js`
+  is unfinished and not wired in. (F20, "Power BI tables are global", was
+  withdrawn: there are no Power BI tables in the running app.)
 - Deployment details unknown (plain HTTP or behind a proxy). If behind an
   HTTPS proxy, set `TRUST_PROXY=1` and `COOKIE_SECURE=true` in `.env`.
 - F15, F16, F17: hygiene items listed in `docs/AUDIT.md`.
@@ -93,7 +95,6 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. F20: scope Power BI tables the same way, if the owner wants it.
-2. UI/UX phase, one workspace per step as `CLAUDE.md` requires.
-3. A benchmark script for the owner to run against their SQL Server
+1. UI/UX phase, one workspace per step as `CLAUDE.md` requires.
+2. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).
