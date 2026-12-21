@@ -137,6 +137,9 @@ function renderAggregateIndicator() {
   } else if (i && i.denied) {
     el.innerHTML = '<span class="status-dot pending"></span>Access denied';
     el.title = 'Your SQL login does not have permission to read this data.';
+  } else if (i && i.truncated) {
+    el.innerHTML = '<span class="status-dot pending"></span>Too many groups';
+    el.title = `SQL returned the ${i.limit.toLocaleString()}-group safety cap. Refine the visual or filters; partial totals are not shown.`;
   } else {
     el.innerHTML = '<span class="status-dot pending"></span>In-browser';
     el.title = (i && i.why ? `Computed in the browser because it ${i.why}.` : 'Computed in the browser.')
@@ -290,6 +293,7 @@ function serverAggregateSync(spec, onReady) {
 
   if (serverAggCache.has(key)) {
     const hit = serverAggCache.get(key);
+    if (hit.truncated) return { status: 'truncated', limit: hit.limit };
     return hit.skip ? { status: 'skip' } : { status: 'ready', rows: hit.rows, fields: hit.fields };
   }
   if (serverAggInFlight.has(key)) return { status: 'pending' };
@@ -298,6 +302,14 @@ function serverAggregateSync(spec, onReady) {
     const json = await postAggregate(req);
     if (!json || json.denied) {
       // Cache the refusal so a denied query isn't re-issued on every repaint.
+      serverAggCache.set(key, { truncated: true, limit: json.limit || req.limit || 50000 });
+      return;
+    }
+    if (json.truncated) {
+      // Never render a capped GROUP BY as if it were complete: this would
+      // make subtotals and totals silently wrong for high-cardinality data.
+      lastAggregateInfo = { used: false, truncated: true, limit: json.limit || req.limit || 50000 };
+      renderAggregateIndicator();
       serverAggCache.set(key, { skip: true });
       return;
     }

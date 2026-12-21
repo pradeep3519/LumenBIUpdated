@@ -597,6 +597,12 @@ function renderOneVisual(v) {
       + '<div class="spinner"></div> Aggregating in SQL…</div>';
     return;
   }
+  if (agg.status === 'truncated') {
+    holder.innerHTML = '<div class="no-saved" role="status" style="padding:18px;text-align:center;color:var(--warning);">'
+      + 'This visual has more than ' + Number(agg.limit).toLocaleString() + ' groups. '
+      + 'Add a filter or remove a high-cardinality field to see complete results.</div>';
+    return;
+  }
   if (agg.status === 'ready') {
     // The filters were part of the query, so they are not re-applied here.
     // The value fields are the rewritten ones (an average arrives as a
