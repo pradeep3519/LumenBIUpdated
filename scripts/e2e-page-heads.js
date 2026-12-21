@@ -52,6 +52,9 @@ const subs = page => page.evaluate(() => [...document.querySelectorAll('[id^="lm
   await Promise.all([page.waitForURL(u => !String(u).includes('login'), { timeout: 20000 }), page.click('button[type=submit]')]);
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
   await page.waitForFunction(() => typeof lmGoto === 'function' && lmGoto.__lmHeadsWrapped, null, { timeout: 10000 });
+  // Let start-up finish: it restores the last-visited view a moment after
+  // sign-in, which reloads that view (see U18 in docs/AUDIT.md).
+  await page.waitForTimeout(1500);
 
   // Data: preview a table other than the active one.
   await page.evaluate(() => lmGoto('data'));
@@ -61,8 +64,8 @@ const subs = page => page.evaluate(() => [...document.querySelectorAll('[id^="lm
     return { label: t.label };
   }, other);
   await page.evaluate(k => selectDataTable(k), other);
-  await page.waitForFunction(k => dataViewSelectedTable === k && dataViewState === 'success' && dataViewTableData, other, { timeout: 15000 });
-  const rows = await page.evaluate(() => dataViewTableData.rows.length);
+  const rows = await (await page.waitForFunction(k => dataViewSelectedTable === k && dataViewState === 'success'
+    && dataViewTableData && dataViewTableData.rows.length, other, { timeout: 15000 })).jsonValue();
   await page.waitForTimeout(150); // a frame or two, far below the 3s timer
   const dataSub = await text(page, 'lmSub-data');
   check('Data\'s subtitle names the table being previewed', dataSub.includes(otherInfo.label), { dataSub, expected: otherInfo.label });

@@ -66,7 +66,7 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 | Command | Result |
 |---|---|
 | `npm test` | Pass. 15 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 14 suites |
+| `npm run e2e` against `npm run start:sample` | Pass. 14 suites, two runs in a row |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
