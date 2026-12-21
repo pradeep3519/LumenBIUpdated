@@ -239,7 +239,39 @@ function wireCanvasZoom() {
   });
 
   window.addEventListener('resize', lmReapplyZoom);
+  lmWatchCanvasSize();
   lmApplyCanvasZoom();
+}
+
+// The canvas is floored at its container's size, so it has to be re-measured
+// whenever that container changes size, whatever changed it. A window resize
+// was the only trigger, which missed the common cases: the side panes
+// turning into off-screen drawers below 1280px, the sidebar's Collapse
+// button, and the Report view being shown after it was laid out hidden. At
+// 1024px wide the canvas was measured while the panes still took 573px and
+// stayed 265px wide with empty space beside it.
+//
+// Only a real change in the container's size re-applies, at most once a
+// frame. It cannot feed itself: the floor it applies is the container's own
+// size, which adds no scrollbar.
+let lmLastWrapSize = '';
+function lmWatchCanvasSize() {
+  const { wrap } = lmCanvasEls();
+  if (!wrap || typeof ResizeObserver === 'undefined') return;
+  let queued = false;
+  new ResizeObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      // A hidden view measures 0x0; nothing to fit until it is shown.
+      if (!wrap.clientWidth || !wrap.clientHeight) return;
+      const size = `${wrap.clientWidth}x${wrap.clientHeight}`;
+      if (size === lmLastWrapSize) return;
+      lmLastWrapSize = size;
+      lmReapplyZoom();
+    });
+  }).observe(wrap);
 }
 
 if (document.readyState === 'loading') {
