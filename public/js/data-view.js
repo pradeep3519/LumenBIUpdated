@@ -132,7 +132,15 @@ function renderDataSourcesList() {
 }
 
 // ── Table selection / state machine ─────────────────────────────────────
+// Selections can overlap (opening Data starts a load of its default table;
+// a click can start another before it finishes). Each takes a number, and
+// one that a newer selection has overtaken drops its result, the same rule
+// as boot(). Without it the last response to arrive won: Data could
+// highlight one table while previewing another, or show nothing.
+let dataViewSeq = 0;
+
 async function selectDataTable(key) {
+  const seq = ++dataViewSeq;
   dataViewSelectedTable = key;
   dataViewSelectedColumn = null;
   dataViewSearchQuery = '';
@@ -148,7 +156,9 @@ async function selectDataTable(key) {
   let fieldsResult;
   try {
     fieldsResult = await fetchApi('/api/fields?table=' + encodeURIComponent(key));
+    if (seq !== dataViewSeq) return;
   } catch (e) {
+    if (seq !== dataViewSeq) return;
     dataViewState = 'metadata-failed';
     dataViewError = e.message;
     renderDataPreview();
@@ -158,7 +168,9 @@ async function selectDataTable(key) {
   let dataResult;
   try {
     dataResult = await fetchApi('/api/data?table=' + encodeURIComponent(key));
+    if (seq !== dataViewSeq) return;
   } catch (e) {
+    if (seq !== dataViewSeq) return;
     dataViewState = 'connection-failed';
     dataViewError = e.message;
     renderDataPreview();

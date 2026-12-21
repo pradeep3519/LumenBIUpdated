@@ -95,6 +95,35 @@ const panel = page => page.evaluate(() => {
   p = await panel(narrow.page);
   const highlighted = await narrow.page.evaluate(() => document.querySelectorAll('#dataGridWrap .col-selected').length);
   check('closing it puts it away and clears the column highlight', !p.hasContent && !p.onScreen && highlighted === 0, { p, highlighted });
+
+  // Overlapping selections: the first table's data is held back until the
+  // second has loaded, so the older response arrives last. It must not win.
+  console.log('\nOverlapping selections\n');
+  const [slow, fast] = await narrow.page.evaluate(() => {
+    const keys = availableTables.map(t => t.key).filter(k => k !== dataViewSelectedTable);
+    return [keys[0], keys[1]];
+  });
+  let release; const held = new Promise(r => { release = r; });
+  let inFlight; const requested = new Promise(r => { inFlight = r; });
+  await narrow.page.route(u => u.pathname === '/api/data' && u.searchParams.get('table') === slow, async route => {
+    inFlight(); await held; await route.continue();
+  });
+  await narrow.page.evaluate(k => { selectDataTable(k); }, slow);
+  await requested;
+  await narrow.page.evaluate(k => selectDataTable(k), fast);
+  release();
+  await narrow.page.waitForTimeout(1500);
+  const after = await narrow.page.evaluate(async k => {
+    const d = await (await fetch('/api/data?table=' + encodeURIComponent(k))).json();
+    return {
+      selected: dataViewSelectedTable, state: dataViewState,
+      rows: dataViewTableData ? dataViewTableData.rows.length : null, expected: d.data.length,
+      highlighted: (document.querySelector('#dataSourcesList .mdl-tbl-item.selected .mdl-tbl-name') || {}).textContent,
+      label: availableTables.find(t => t.key === k).label,
+    };
+  }, fast);
+  check('the newer selection stays selected', after.selected === fast && after.highlighted === after.label, after);
+  check('...and its rows are the ones previewed, not the late older ones', after.state === 'success' && after.rows === after.expected, after);
   check('no uncaught page errors at 1024px', narrow.errors.length === 0, narrow.errors);
 
   await browser.close();
