@@ -294,8 +294,26 @@ function selectVisual(id, additive) {
   } else {
     selectedVisualIds = id ? [id] : [];
   }
-  renderReportCanvas();
+  // Selecting changes one class on the frames, not what any visual shows.
+  // It used to rebuild the whole canvas, so one click re-rendered (and
+  // re-aggregated, and re-animated) every visual on the page.
+  if (!applyCanvasSelection()) renderReportCanvas();
   renderPropertiesPanel();
+}
+
+// Marks the selected frames in place. Returns false when the canvas on
+// screen does not hold exactly this page's visuals (a page switch, a visual
+// added or removed), in which case the caller rebuilds it.
+function applyCanvasSelection() {
+  const canvas = document.getElementById('reportCanvas');
+  const page = currentPage();
+  if (!canvas || !page) return false;
+  const frames = [...canvas.querySelectorAll(':scope > .rpt-visual')];
+  if (frames.length !== page.visuals.length) return false;
+  const onPage = new Set(page.visuals.map(v => v.id));
+  if (!frames.every(f => onPage.has(f.dataset.id))) return false;
+  frames.forEach(f => f.classList.toggle('selected', selectedVisualIds.includes(f.dataset.id)));
+  return true;
 }
 
 function deleteSelectedVisuals() {

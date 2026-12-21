@@ -307,6 +307,30 @@ as `CLAUDE.md` requires:
 | U8 | Transform | The breadcrumb and page title say "Query editor" while the sidebar says "Transform" | **Fixed** |
 | U9 | Report | The page subtitle briefly reads "— model" before the table name loads | **Fixed** (see U11) |
 
+## 6b. Report Studio audit (2026-12-21)
+
+Checked against the master instruction's Report Studio list, in Chromium at
+1440px, by driving the app's own functions and the real controls.
+
+**Present and working:** a Studio mode reached from Home > Create > Report
+that hides the app navigation and shows Exit Studio; multi-page report with
+a page bar; Fields pane (tables, fields, measures, search, ticks for the
+selected visual); Visualizations pane; per-visual and page and report
+filters; a format pane; Preview (hides the authoring panes, canvas takes the
+full 1440px); Save (dialog) and Publish (top bar). Every visual type in the
+picker renders real output with real data, except Map, which is greyed out
+on purpose (it needs geographic boundary data the model does not have).
+Every Report ribbon command does something real. Export to Excel and PDF
+both produce files (26 KB .xlsx, 196 KB .pdf for a four-visual page).
+
+| # | Finding | Status |
+|---|---|---|
+| S1 | Even in Studio the three panes take 657px, so the canvas is 54% of a 1440px screen and visuals at 100% zoom are cut off behind the panes | Open |
+| S2 | Selecting a visual rebuilt the whole canvas: one click re-rendered, re-aggregated and re-animated every visual on the page | **Fixed** (selection updates the frames in place; `e2e-report-selection.js`) |
+| S3 | A card's value overflows the card (91,09,67,51,673 runs into the right edge) instead of fitting | Open |
+| S4 | Bookmarks are kept only in a page variable: they are lost on reload and are not saved with the report or shared with it | Open |
+| S5 | The Map placeholder shows developer wording ("renderer not built yet in this phase") | Open |
+
 ## 7. How to run the full test suite
 
 ```
