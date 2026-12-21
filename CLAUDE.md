@@ -132,6 +132,11 @@ gets implemented. It applies to every phase after Phase 0.
   passes on the previous table's rows and builds visuals from the wrong
   columns. In the app, `boot()` drops a load that a newer one has overtaken
   (`bootSeq`); keep that check after every await if boot() grows.
+- **Page heads (title, subtitle, chips) refresh after the renders listed in
+  `LM_HEAD_TRIGGERS` (`ribbons.js`)**, text only; ribbons re-mount on the
+  3-second timer. A new render function that changes what a head describes
+  goes in that list. Subtitles use `lmTablePrefix(key)` so a missing table
+  never prints a lone dash.
 - **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
   audit behind it. Update the status file when a session ends.
 

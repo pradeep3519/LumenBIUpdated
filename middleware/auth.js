@@ -278,7 +278,8 @@ router.get('/api/me', (req, res) => {
       // 'sql'   — signed in with their own database login, own permissions
       // 'local' — signed in locally, queries run on the shared app account
       source: user ? user.source || 'local' : null,
-      server: env.db.server || null,
+      // No database name, no SQL connection (DB_SERVER defaults to localhost).
+      server: env.db.database ? (env.db.server || null) : null,
       database: env.db.database || null,
     },
   });

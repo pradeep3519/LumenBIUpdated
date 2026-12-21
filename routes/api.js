@@ -139,7 +139,10 @@ router.get('/api/tables', async (req, res) => {
       defaultTable: withCounts.length ? withCounts[0].key : null,
       backend: metadataStore.getBackendName(),
       database: env.db.database || null,
-      server: env.db.server || null,
+      // No database name means no SQL connection, whatever DB_SERVER says (it
+      // defaults to localhost). Reporting it made sample mode read
+      // "localhost / \u2014" in the status bar and SQL subtitle.
+      server: env.db.database ? (env.db.server || null) : null,
       sqlConnected,
       // Stated explicitly so the UI never implies a filtered list when it
       // isn't one. `filtered: false` plus a reason is honest; silence is not.

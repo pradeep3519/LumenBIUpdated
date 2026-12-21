@@ -630,7 +630,22 @@ function lmNowHHMM() {
   return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
 }
 
+// The page heads (title, subtitle, right-hand chips) and the ribbons are
+// refreshed separately. Heads are cheap text and follow the data on every
+// render (see lmWatchHeadTriggers below); ribbons are re-mounted, which is
+// heavier, so they stay on the 3-second timer with the time-based text.
 function lmRefreshChrome() {
+  lmRefreshHeads();
+  lmRemountRibbons();
+}
+
+// Prefix for a subtitle: the table's label, or nothing if no table is known
+// yet. lmTableLabel() falls back to "—", which put "— —" in the subtitles.
+function lmTablePrefix(key) {
+  return key ? lmTableLabel(key) + ' \u2014 ' : '';
+}
+
+function lmRefreshHeads() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   const html = (id, s) => { const el = document.getElementById(id); if (el) el.innerHTML = s; };
 
@@ -645,8 +660,8 @@ function lmRefreshChrome() {
   const pageIdx = pages.findIndex(p => p.id === (typeof currentPageId !== 'undefined' ? currentPageId : null));
   set('lmHead-report', (typeof currentReportName !== 'undefined' && currentReportName) ? currentReportName : 'Untitled report');
   set('lmSub-report', pages.length
-    ? `Page ${(pageIdx < 0 ? 0 : pageIdx) + 1} of ${pages.length} · ${lmTableLabel(table)} model`
-    : `${lmTableLabel(table)} model`);
+    ? `Page ${(pageIdx < 0 ? 0 : pageIdx) + 1} of ${pages.length}${table ? ' \u00b7 ' + lmTableLabel(table) + ' model' : ''}`
+    : (table ? `${lmTableLabel(table)} model` : ''));
   const editing = (typeof reportEditMode === 'undefined') || reportEditMode !== false;
   html('lmHeadRight-report',
     `<div class="lm-seg" id="lmReportModeSeg">
@@ -661,33 +676,50 @@ function lmRefreshChrome() {
   }));
 
   // Model
-  const shape = rels >= tables - 1 && tables > 2 ? 'star schema' : (rels ? 'related tables' : 'no relationships yet');
+  // Tables in the model are the ones on the canvas, the same count as the
+  // Model status bar; the catalogue size said "5 tables" beside "2 tables".
+  const inModel = (typeof modelCards !== 'undefined' ? modelCards.length : 0);
+  const shape = !inModel ? 'no tables added yet'
+    : rels >= inModel - 1 && inModel > 2 ? 'star schema' : (rels ? 'related tables' : 'no relationships yet');
   set('lmHead-model', 'Model');
-  set('lmSub-model', `${lmTableLabel(table)} — ${shape}, ${tables} table${tables === 1 ? '' : 's'} · ${rels} relationship${rels === 1 ? '' : 's'} · ${meas} measure${meas === 1 ? '' : 's'}`);
+  set('lmSub-model', `${shape[0].toUpperCase() + shape.slice(1)} \u00b7 ${inModel} table${inModel === 1 ? '' : 's'} \u00b7 ${rels} relationship${rels === 1 ? '' : 's'} \u00b7 ${meas} measure${meas === 1 ? '' : 's'}`);
   if (!document.getElementById('lmModelValidChip')) {
     html('lmHeadRight-model', '<span class="lm-chip" id="lmModelValidChip">Not validated</span>');
   }
 
   // Data
   set('lmHead-data', 'Data');
-  const profiled = Math.min(1000, rowCount);
-  set('lmSub-data', `${lmTableLabel(table)} — ${rowCount.toLocaleString()} rows · profiled on ${profiled.toLocaleString()}-row sample`);
+  // The table Data is previewing, which need not be the app's active table.
+  // This read rawData, so previewing Holdings said "Fund Performance — 180
+  // rows". While a table loads there is nothing to count yet; say so.
+  const dvKey = (typeof dataViewSelectedTable !== 'undefined' && dataViewSelectedTable) || null;
+  const dvRows = (typeof dataViewTableData !== 'undefined' && dataViewTableData && Array.isArray(dataViewTableData.rows))
+    ? dataViewTableData.rows.length : null;
+  if (dvKey && dvRows === null) {
+    set('lmSub-data', `${lmTablePrefix(dvKey)}loading\u2026`);
+  } else {
+    const n = dvKey ? dvRows : rowCount;
+    const profiled = Math.min(1000, n);
+    set('lmSub-data', `${lmTablePrefix(dvKey || table)}${n.toLocaleString()} rows \u00b7 profiled on ${profiled.toLocaleString()}-row sample`);
+  }
   const direct = (typeof dataSourceMeta !== 'undefined' && dataSourceMeta.sqlConnected);
   html('lmHeadRight-data', `<span class="lm-chip">${direct ? 'DirectQuery' : 'Import'} · refreshed ${typeof lastRefreshAt !== 'undefined' ? timeAgoLabel(lastRefreshAt) : '—'}</span>`);
 
   // Transform
   const q = (typeof currentTransformQuery === 'function') ? currentTransformQuery() : null;
   const steps = q && Array.isArray(q.steps) ? q.steps.length : 0;
-  const qname = q ? q.name : lmTableLabel(table);
-  set('lmHead-transform', 'Query editor');
+  const qname = q ? q.name : (table ? lmTableLabel(table) : 'No query selected');
+  set('lmHead-transform', 'Transform');
   set('lmSub-transform', `${qname} — ${steps} applied step${steps === 1 ? '' : 's'}, preview refreshed ${lmNowHHMM()}`);
 
   // SQL
   const meta = (typeof dataSourceMeta !== 'undefined') ? dataSourceMeta : {};
   set('lmHead-sql', 'SQL');
-  set('lmSub-sql', meta.server
-    ? `${meta.server} / ${meta.database || '—'} — ${meta.sqlConnected ? 'DirectQuery' : 'Import'}`
-    : 'Sample data — no SQL Server connected');
+  // A server name alone is not a connection: DB_SERVER defaults to localhost
+  // even in sample mode, which read "localhost / — — Import".
+  set('lmSub-sql', meta.server && meta.database
+    ? `${meta.server} / ${meta.database} \u00b7 ${meta.sqlConnected ? 'DirectQuery' : 'Import'}`
+    : 'Sample data \u00b7 no SQL Server connected');
   html('lmHeadRight-sql', meta.sqlConnected
     ? '<span class="lm-chip ok">Connected</span>'
     : '<span class="lm-chip warn">Sample mode</span>');
@@ -695,17 +727,56 @@ function lmRefreshChrome() {
   // Dashboard / Layout
   const tiles = (typeof dashTiles !== 'undefined' ? dashTiles.length : 0);
   set('lmHead-dashboard', 'Dashboard');
-  set('lmSub-dashboard', `${tiles} tile${tiles === 1 ? '' : 's'} · ${lmTableLabel(table)}`);
+  set('lmSub-dashboard', `${tiles} tile${tiles === 1 ? '' : 's'}${table ? ' \u00b7 ' + lmTableLabel(table) : ''}`);
   set('lmHead-layout', 'Paginated layout');
   set('lmSub-layout', `${(typeof rbRows !== 'undefined' ? rbRows.length : 0)} rows · ${(typeof rbColumns !== 'undefined' ? rbColumns.length : 0)} columns`);
 
-  // Ribbons are re-mounted rather than patched, because several of their
-  // buttons show state (Edit/View, Grid on/off, the Explore mode).
+}
+
+// Ribbons are re-mounted rather than patched, because several of their
+// buttons show state (Edit/View, Grid on/off, the Explore mode).
+function lmRemountRibbons() {
   LM_PAGEHEADS.forEach(p => { if (p.ribbon) lmMountRibbon('lmRibbon-' + p.id, p.ribbon()); });
   if (document.getElementById('exploreRibbon')) lmMountRibbon('exploreRibbon', lmExploreRibbon());
 }
 
+/* Heads follow the data. They were refreshed only by the 3-second timer, so
+   after anything changed they could be stale for up to 3 seconds: "0 rows ·
+   profiled on 0-row sample" with 180 rows on screen, "0 tables" with two on
+   the Model canvas. Each render function below changes something a head
+   describes; once the page has loaded, each is wrapped to schedule a head
+   refresh, coalesced to one per frame. Wrapping here, in one list, keeps
+   the shell's concern out of every workspace file. A function that is not
+   defined on this page is skipped. */
+const LM_HEAD_TRIGGERS = [
+  'renderAllViews', 'renderReportCanvas', 'renderModelCanvas', 'renderDataPreview',
+  'renderTransformAll', 'renderAppliedSteps', 'renderDashboard', 'renderRbPreview', 'lmGoto',
+];
+let lmHeadsQueued = false;
+function lmScheduleHeads() {
+  if (lmHeadsQueued) return;
+  lmHeadsQueued = true;
+  requestAnimationFrame(() => { lmHeadsQueued = false; lmRefreshHeads(); });
+}
+function lmWatchHeadTriggers() {
+  LM_HEAD_TRIGGERS.forEach(name => {
+    const orig = window[name];
+    if (typeof orig !== 'function' || orig.__lmHeadsWrapped) return;
+    const wrapped = function () {
+      const out = orig.apply(this, arguments);
+      lmScheduleHeads();
+      if (out && typeof out.then === 'function') out.then(lmScheduleHeads, () => {});
+      return out;
+    };
+    wrapped.__lmHeadsWrapped = true;
+    window[name] = wrapped;
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   lmInstallChrome();
+  // After every script's own DOMContentLoaded work, so all the functions in
+  // LM_HEAD_TRIGGERS exist; a load listener runs after those.
+  window.addEventListener('load', lmWatchHeadTriggers);
   setInterval(lmRefreshChrome, 3000);
 });

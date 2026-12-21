@@ -295,12 +295,16 @@ as `CLAUDE.md` requires:
 | U5 | Model | "New relationship" and "Validate" appear twice: in the ribbon and again as large buttons on the canvas, in a different style | **Fixed** (inline styles were beating the hide rule; the ribbon's New relationship now opens the real dialog instead of a hint) |
 | U6 | Model | The explorer lists tables by raw key (`sample:FundPerformance`) while Data, SQL and Report show labels | **Fixed** (explorer, cards, dialog, properties, join editor and Validate messages use the DAX table name; key kept as a tooltip) |
 | U10 | Model | Emoji in the UI (key on join columns, shield on roles), against the `CLAUDE.md` rule | **Fixed** (registry icons; `key` added) |
-| U11 | Model, Data | The page subtitle lags by up to 3 seconds: "0 tables" after adding tables, "0 rows · profiled on 0-row sample" with 180 rows on screen, and "— —" before a table label is known | Open (same cause as U9; shared header refresh) |
+| U11 | Model, Data | The page subtitle lags by up to 3 seconds: "0 tables" after adding tables, "0 rows · profiled on 0-row sample" with 180 rows on screen, and "— —" before a table label is known | **Fixed** (heads refresh after the renders that change them, text only; ribbons stay on the timer) |
+| U14 | Data | The subtitle described the app's active table, not the table being previewed: previewing Holdings said "Fund Performance — 180 rows" | **Fixed** |
+| U15 | Model | The subtitle counted every catalogued table ("5 tables") while the status bar counted the canvas ("2 tables") | **Fixed** (counts the canvas) |
+| U17 | Data | Overlapping table selections (opening Data, then clicking a table before the default loaded): the late older response won, so the list highlighted one table while the grid previewed another | **Fixed** (sequence number, as `boot()`) |
+| U16 | SQL, status bar | Sample mode claimed a server: "localhost / — — Import". `/api/tables` and `/api/me` reported `DB_SERVER`'s default with no database configured | **Fixed** at the API |
 | U7 | Data | The selected source in the left list looks disabled (greyed text) rather than selected | **Fixed** (it reused Model's "already on canvas" `.used` style; now `.selected` with `aria-current`) |
 | U12 | Data | At 1024px the Column Information panel kept a 270px column of instructions beside a cut-off grid | **Fixed** (same drawer as Model, now a shared helper, `watchPropertiesDrawer` in `shell.js`; slides in when a column is picked) |
 | U13 | Data | After a table loaded, the Column Information panel still said "Select a table" until a column was clicked | **Fixed** (it was only drawn in the loading state) |
-| U8 | Transform | The breadcrumb and page title say "Query editor" while the sidebar says "Transform" | Open |
-| U9 | Report | The page subtitle briefly reads "— model" before the table name loads | Open, minor |
+| U8 | Transform | The breadcrumb and page title say "Query editor" while the sidebar says "Transform" | **Fixed** |
+| U9 | Report | The page subtitle briefly reads "— model" before the table name loads | **Fixed** (see U11) |
 
 ## 7. How to run the full test suite
 

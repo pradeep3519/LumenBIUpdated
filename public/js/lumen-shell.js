@@ -33,7 +33,7 @@ const LM_NAV = [
   { id: 'report', label: 'Report', legacy: 'pivot', title: 'Report' },
   { id: 'model', label: 'Model', legacy: 'model', title: 'Model' },
   { id: 'data', label: 'Data', legacy: 'data', title: 'Data' },
-  { id: 'transform', label: 'Transform', legacy: 'calc', title: 'Query editor' },
+  { id: 'transform', label: 'Transform', legacy: 'calc', title: 'Transform' },
   { id: 'sql', label: 'SQL', legacy: 'query', title: 'SQL' },
   { group: 'Present' },
   { id: 'dashboard', label: 'Dashboard', legacy: 'dash', title: 'Dashboard' },

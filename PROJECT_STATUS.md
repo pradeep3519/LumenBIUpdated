@@ -17,7 +17,7 @@ from "Next action".
   sizing (U1), shell ribbon overflow and drawer shadow (U2, U3), Model
   workspace (U4 to U6, U10), shared properties-drawer helper, Data
   workspace (U7, U12, U13), overlapping data loads (F23), mis-encoded
-  characters (F24).
+  characters (F24), page heads (U8, U9, U11, U14 to U16).
 
 ## Phase progress
 
@@ -25,7 +25,7 @@ from "Next action".
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
 | 2. Stabilisation | All critical and high findings fixed. Open: low-severity hygiene and the unfinished Power BI connector (F22) |
-| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3), Model layout and naming (U4 to U6, U10), Data (U7, U12, U13). Next: page-subtitle lag (U9, U11), then Transform (U8) |
+| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3), Model layout and naming (U4 to U6, U10), Data (U7, U12, U13), page heads (U8, U9, U11, U14 to U16). Section 6a is clear; next is the Report Studio work |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
 | 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
 | 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done |
@@ -66,7 +66,7 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 | Command | Result |
 |---|---|
 | `npm test` | Pass. 15 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 13 suites, three runs in a row |
+| `npm run e2e` against `npm run start:sample` | Pass. 14 suites |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -100,7 +100,9 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. UI: the page-subtitle lag (U9, U11, shared header), then Transform (U8).
-   One workspace per commit. See `docs/AUDIT.md` section 6a.
+1. Report Studio, the dedicated report-building workspace the master
+   instruction asks for (large canvas, page navigation, fields/visuals/
+   format/filters panes, preview, save and publish). Much of it exists;
+   the next step is an audit of it against that list.
 2. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).
