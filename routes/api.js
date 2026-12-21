@@ -18,6 +18,7 @@ const userPools = require('../services/userPools');
 const tablePermissions = require('../services/tablePermissions');
 
 const CACHE_MS = 60 * 1000;
+const MAX_RAW_ROWS = Math.max(1, parseInt(process.env.MAX_RAW_ROWS || '50000', 10));
 const MAX_QUERY_ROWS = 50000;
 const WRITE_KEYWORDS = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|EXEC|EXECUTE|MERGE|GRANT|REVOKE|BACKUP|RESTORE|SHUTDOWN|SP_|XP_)\b/i;
 
@@ -45,7 +46,10 @@ async function loadSqlTable(table, identity) {
   const cached = cache.get(table.tableKey, CACHE_MS, identity);
   if (cached) return cached;
   const pool = await getPool();
-  const result = await pool.request().query(metadataStore.buildSelectQuery(table));
+  // Raw-row consumers (Data/Transform/Model browser paths) get a bounded
+  // sample. Report visuals that can be aggregated still use /api/aggregate
+  // and never materialise the fact table here.
+  const result = await pool.request().query(metadataStore.buildSelectQuery(table, MAX_RAW_ROWS + 1));
   const rows = toDateSafe(result.recordset);
   cache.set(table.tableKey, rows, identity);
   return rows;
@@ -151,22 +155,23 @@ router.get('/api/tables', async (req, res) => {
 // A truncated result is reported as truncated: silently returning a prefix
 // would mean people drawing conclusions from part of their data without
 // knowing it.
-const MAX_RAW_ROWS = parseInt(process.env.MAX_RAW_ROWS || '50000', 10);
-
 router.get('/api/data', async (req, res) => {
   const key = req.query.table || await getDefaultKey();
   try {
     const table = await resolveTable(key, req.session && req.session.user && req.session.user.username);
     if (!table) return res.status(404).json({ error: `Unknown table "${key}".` });
     const requested = Math.min(parseInt(req.query.limit, 10) || MAX_RAW_ROWS, MAX_RAW_ROWS);
-    const total = table.rows.length;
-    const truncated = total > requested;
+    const hasMore = table.rows.length > requested;
+    const sqlCapped = key.startsWith('sql:') && table.rows.length > MAX_RAW_ROWS;
+    const truncated = hasMore || sqlCapped;
+    const total = sqlCapped ? null : table.rows.length;
     res.json({
       table: key,
-      data: truncated ? table.rows.slice(0, requested) : table.rows,
+      data: table.rows.slice(0, requested),
       totalRows: total,
-      returnedRows: truncated ? requested : total,
+      returnedRows: Math.min(requested, table.rows.length),
       truncated,
+      hasMore: truncated,
       limit: requested,
       refreshed: new Date().toISOString(),
     });
@@ -179,9 +184,10 @@ router.get('/api/data', async (req, res) => {
 router.get('/api/fields', async (req, res) => {
   const key = req.query.table || await getDefaultKey();
   try {
-    const table = await resolveTable(key, req.session && req.session.user && req.session.user.username);
-    if (!table) return res.status(404).json({ error: `Unknown table "${key}".` });
-    res.json({ table: key, numeric: table.numeric, dimensions: table.dimensions });
+    const meta = await metadataStore.getTable(key);
+    if (!meta || !meta.isEnabled) return res.status(404).json({ error: `Unknown table "${key}".` });
+    const shape = metadataStore.tableToPublicShape(meta);
+    res.json({ table: key, numeric: shape.numeric, dimensions: shape.dimensions });
   } catch (e) {
     console.error('[/api/fields]', e.message);
     res.status(500).json({ error: e.message });

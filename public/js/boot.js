@@ -232,8 +232,8 @@ async function boot() {
     // say so. Surface it prominently and keep it visible in the header.
     if (dj.truncated) {
       rawDataTruncation = { returned: dj.returnedRows, total: dj.totalRows };
-      showToast(`Showing the first ${dj.returnedRows.toLocaleString()} of ${dj.totalRows.toLocaleString()} rows â€” ` +
-        `totals below reflect only what was loaded. Use the Report view for full-table aggregates.`, 'warn');
+      const range = Number.isFinite(dj.totalRows) ? ` of ${dj.totalRows.toLocaleString()} rows` : ' rows; more rows exist (full count not requested)';
+      showToast(`Loaded the first ${dj.returnedRows.toLocaleString()}${range} — browser totals use this sample. Use Report for full-table aggregates.`, 'warn');
     } else {
       rawDataTruncation = null;
     }

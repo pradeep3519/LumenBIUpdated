@@ -79,8 +79,9 @@ function tableToPublicShape(table) {
 // SQL — `SELECT *` from the exact schema-qualified object SQL Server told us
 // about, with brackets so spaces/reserved words in an object name can't
 // break it. There's nothing left here for a person to get wrong by hand.
-function buildSelectQuery(table) {
-  return `SELECT * FROM [${table.schemaName}].[${table.objectName}]`;
+function buildSelectQuery(table, limit) {
+  const top = Number.isSafeInteger(limit) && limit > 0 ? `TOP (${limit}) ` : '';
+  return `SELECT ${top}* FROM [${table.schemaName}].[${table.objectName}]`;
 }
 
 // A `sample:` table exists only while sample mode is running. Its ROWS live in
