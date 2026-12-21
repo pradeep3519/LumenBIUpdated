@@ -115,6 +115,16 @@ body.lm-rail .lm-collapse-btn svg{transform:rotate(180deg);}
 .lm-ribbon{display:flex;align-items:center;gap:0;padding:0 14px;height:36px;flex-shrink:0;overflow-x:auto;
   background:var(--lm-surface);border-bottom:1px solid var(--border);}
 .lm-ribbon::-webkit-scrollbar{height:0;}
+/* The ribbon scrolls sideways when it does not fit, with no scrollbar, so the
+   edge that has more commands beyond it fades out. Without this the last
+   command was simply cut in half and looked like the end of the ribbon.
+   Classes set by lmWatchRibbonOverflow() in ribbons.js. */
+.lm-ribbon.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);}
+.lm-ribbon.fade-l{-webkit-mask-image:linear-gradient(to right,transparent,#000 56px);
+  mask-image:linear-gradient(to right,transparent,#000 56px);}
+.lm-ribbon.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 56px,#000 calc(100% - 56px),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 56px,#000 calc(100% - 56px),transparent);}
 .lm-rgroup{display:flex;align-items:center;gap:2px;padding:0 10px;height:100%;position:relative;}
 .lm-rgroup+.lm-rgroup::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:1px;background:var(--border);}
 .lm-rgroup>.lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);

@@ -89,6 +89,32 @@ function lmMountRibbon(hostId, groups) {
     if (!item || !item.run) return;
     btn.addEventListener('click', () => { try { item.run(); } catch (e) { showToast(e.message, 'error'); } });
   });
+  lmWatchRibbonOverflow(host);
+}
+
+// A ribbon wider than its workspace scrolls sideways. Fades mark the edge
+// with more commands beyond it, and an ordinary vertical mouse wheel scrolls
+// it, because a mouse without a sideways wheel could not otherwise reach the
+// commands past the edge. Wired once per host: the host survives the
+// re-mount every few seconds, its buttons do not.
+function lmUpdateRibbonFade(host) {
+  const max = host.scrollWidth - host.clientWidth;
+  host.classList.toggle('fade-l', max > 1 && host.scrollLeft > 1);
+  host.classList.toggle('fade-r', max > 1 && host.scrollLeft < max - 1);
+}
+
+function lmWatchRibbonOverflow(host) {
+  if (!host.dataset.lmOverflowWired) {
+    host.dataset.lmOverflowWired = '1';
+    host.addEventListener('scroll', () => lmUpdateRibbonFade(host), { passive: true });
+    host.addEventListener('wheel', e => {
+      if (host.scrollWidth <= host.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      host.scrollLeft += e.deltaY;
+    }, { passive: false });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => lmUpdateRibbonFade(host)).observe(host);
+  }
+  lmUpdateRibbonFade(host);
 }
 
 const lmCall = (name, ...args) => () => {

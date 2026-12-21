@@ -54,7 +54,17 @@ async function openReport(browser, width) {
   check('at 1024px (panes become drawers) the canvas fills the width', fills(m), m);
 
   // Opening and closing the panes drawer must not leave it short either.
-  await narrow.page.evaluate(() => { const t = document.querySelector('#pivotViewWrap .panel-toggle-btn'); if (t) { t.click(); t.click(); } });
+  // The drawer toggle specifically: the alignment toolbar's buttons share
+  // the panel-toggle-btn class.
+  const opened = await narrow.page.evaluate(async () => {
+    const t = document.querySelector('#pivotViewWrap .panel-toggle-btn[data-for=".pbi-rail"]');
+    t.click();
+    await new Promise(r => setTimeout(r, 300));
+    const wasOpen = document.getElementById('pbiRail').classList.contains('open');
+    t.click();
+    return wasOpen;
+  });
+  check('the panes drawer opens from its toggle', opened);
   await narrow.page.waitForTimeout(300);
   m = await measure(narrow.page);
   check('...and still does after opening and closing the drawer', fills(m), m);
