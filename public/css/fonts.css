@@ -1,0 +1,49 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   The three typefaces tokens.css names, served from this app.
+
+   --font-display, --font-sans and --font-mono have always named Space
+   Grotesk, Inter Tight and JetBrains Mono, but nothing loaded them, so every
+   page fell through to system-ui. They are self-hosted rather than linked
+   from Google Fonts because this is a self-hosted tool: on a locked-down
+   network a third-party font request is blocked and the page waits on it.
+
+   One variable file per family covers every weight the app uses (400-700).
+   Latin subset only (about 105 KB for all three); characters outside it
+   fall back to the next font in each token's stack.
+
+   Source: Fontsource 5.3.1 variable packages. Licence: SIL Open Font
+   Licence 1.1, copies alongside the files in fonts/.
+
+   Lives under css/ so the sign-in page can load it before anyone has a
+   session (css/ is the one folder served without sign-in).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'Inter Tight';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(fonts/inter-tight-latin-wght-normal.woff2) format('woff2-variations'),
+       url(fonts/inter-tight-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/space-grotesk-latin-wght-normal.woff2) format('woff2-variations'),
+       url(fonts/space-grotesk-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2-variations'),
+       url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}

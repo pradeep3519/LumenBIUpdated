@@ -17,7 +17,7 @@ const path = require('path');
 
 const { env, validate } = require('./config/env');
 const { checkConfig, getPool, dbConfig } = require('./config/db');
-const { sessionMiddleware, requireAuth, router: authRoutes } = require('./middleware/auth');
+const { sessionMiddleware, applyProxySettings, requireAuth, router: authRoutes } = require('./middleware/auth');
 const { hasAnyUsers } = require('./services/users');
 const metadataStore = require('./services/metadataStore');
 const uploads = require('./services/uploads');
@@ -81,6 +81,7 @@ if (!env.internalSidecarSecret) {
 }
 
 const app = express();
+applyProxySettings(app);
 app.use(cors());
 app.use(express.json());
 app.use(sessionMiddleware());

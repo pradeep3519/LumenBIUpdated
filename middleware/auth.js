@@ -26,8 +26,15 @@ function sessionMiddleware() {
       httpOnly: true,
       maxAge: env.SESSION_MAX_AGE_HOURS * 60 * 60 * 1000,
       sameSite: 'lax',
+      secure: env.cookieSecure,
     },
   });
+}
+
+// Applies TRUST_PROXY. Both servers call this before any middleware that
+// reads req.ip or req.secure (sessions, the sign-in throttle).
+function applyProxySettings(app) {
+  if (env.trustProxy !== false) app.set('trust proxy', env.trustProxy);
 }
 
 // Blocks any route it's applied to unless the session has a logged-in user.
@@ -278,7 +285,7 @@ router.get('/api/me', (req, res) => {
 });
 
 module.exports = {
-  sessionMiddleware, requireAuth, requireAdmin, router,
+  sessionMiddleware, applyProxySettings, requireAuth, requireAdmin, router,
   // Exported for scripts/test-auth-modes.js. The SQL branch cannot be
   // exercised end-to-end without a live SQL Server, and this is auth code, so
   // it is tested directly against a stubbed pool rather than left unverified.

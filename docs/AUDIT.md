@@ -72,11 +72,13 @@ for the next developer. **Low** is hygiene.
 | F10 | Medium | `data/sessions/` not git-ignored: session files could be committed | **Fixed** |
 | F11 | Medium | `data/workspaces.json` (live workspace and membership state) is tracked in git, and the tests rewrite it | Open, needs a coordinated step (see section 6) |
 | F12 | Medium | Uploads are global: every user sees every upload and any user can delete any upload | Open |
-| F13 | Medium | Session cookie has no `secure` flag and the app has no `trust proxy` setting, so it is not ready to sit behind an HTTPS reverse proxy | Open |
+| F13 | Medium | Session cookie has no `secure` flag and the app has no `trust proxy` setting, so it is not ready to sit behind an HTTPS reverse proxy | **Fixed** (settings added, off by default) |
 | F14 | Low | `public/js/Test governance ui.js`: an old copy of a test, served to browsers | **Fixed** (removed) |
 | F15 | Low | `Claude outputs/` holds a generated PDF committed to the repo | Open, left in place |
 | F16 | Low | e2e runs overwrite the tracked screenshots in `docs/` | Open |
 | F17 | Low | `cors()` with default options on a same-origin app. Not exploitable as configured (no credentials allowed), but unnecessary | Open |
+| F18 | High | "Create report" asked to discard unsaved changes after a mere table switch, depending on timing; the cause of an intermittent e2e failure | **Fixed** |
+| F19 | Low | The three UI fonts were named in the tokens but never loaded | **Fixed** (self-hosted) |
 
 ### F1. Report read bypass through the legacy route
 
@@ -144,6 +146,34 @@ error handler: JSON for API calls, no stack traces, a clear message for
 invalid JSON. Turning the silent 200 into a real 404 exposed F6, which the
 sample server now answers with `{ available: false }`.
 
+### F13. Reverse proxy and HTTPS settings
+
+Two settings in `.env`, both off unless set, so nothing changes for a plain
+`http://` deployment:
+
+- `TRUST_PROXY=1` when one proxy (IIS, nginx, Azure) sits in front. Makes
+  `req.ip` the real client, which the sign-in throttle needs, and lets the
+  app see that the request came in over HTTPS. `true` is read as one hop,
+  not "trust everyone", because trusting every hop lets a client fake its
+  address and get past the throttle.
+- `COOKIE_SECURE=true` (or `auto`) so the session cookie only travels over
+  HTTPS. Startup warns if it is set without `TRUST_PROXY`, because behind a
+  proxy the cookie would then never be set and nobody could stay signed in.
+
+`scripts/test-proxy-settings.js` runs each combination in its own process.
+
+### F18. Create report and unsaved changes
+
+`newReport()` asked "discard unsaved changes?" whenever anything in the
+saved snapshot differed, including the active table, which a new report
+keeps. The baseline is recorded when start-up finishes, so a table switch
+made before that point counted as saved and one made after counted as
+unsaved. Playwright dismisses an unexpected confirm, so `e2e-lumen.js`
+failed whenever the timing went the second way. The check now compares only
+what a new report clears (`NEW_REPORT_CLEARS`); the page-leave warning still
+compares everything. `scripts/e2e-new-report-guard.js` fails on the old
+code and passes on the new.
+
 ### F7 and F8. Workspace store
 
 Deleting a workspace now deletes its reports under the report store's file
@@ -174,15 +204,11 @@ In priority order:
    in every existing checkout**, which wipes workspaces and memberships on
    any machine running from a clone. Do it with a release note: back up the
    file, pull, restore it. Not done on this branch for that reason.
-2. **F13, HTTPS readiness.** Add `TRUST_PROXY` and `COOKIE_SECURE` env
-   settings, set `app.set('trust proxy', ...)` and `cookie.secure` from
-   them. Needed before any cloud deployment.
-3. **F12, upload ownership.** Scope uploads to a workspace or owner, and
+2. **F12, upload ownership.** Scope uploads to a workspace or owner, and
    restrict delete to the owner or an admin.
-4. **UI/UX phase.** Not started on this branch. `CLAUDE.md` records the
-   remaining gaps per workspace; the open font-loading decision there (self-
-   host the woff2 files) is the cheapest visible improvement.
-5. **Performance.** `docs/volume-spike-findings.md` has real measurements up
+3. **UI/UX phase.** Fonts are now loaded (F19). `CLAUDE.md` records the
+   remaining gaps per workspace.
+4. **Performance.** `docs/volume-spike-findings.md` has real measurements up
    to 2M rows: in-browser pivoting is fine to 100k, painful at 500k to 1M,
    and crashes at 2M. Server-side aggregation is the answer already in
    place for SQL tables. Not re-measured on this branch; 10M-row testing

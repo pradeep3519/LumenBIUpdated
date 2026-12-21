@@ -68,9 +68,10 @@ gets implemented. It applies to every phase after Phase 0.
   instead of repeating "no visual verification available".
 - **Sample mode is now a faithful stand-in for the real deployment.**
   `server-sample-data.js` mounts the same workspace, membership and
-  workspace-scoped report routes `server.js` does, in the same order (the
-  legacy `routes/workspace.js` also answers `/api/workspaces`, so it has to
-  come last or it shadows them). That is what makes `npm run test:governance`
+  workspace-scoped report routes `server.js` does. (The legacy
+  `routes/workspace.js` report routes were removed on 2026-12-21: one of them
+  let any signed-in user read any report. It now only runs a startup
+  migration.) That is what makes `npm run test:governance`
   runnable at all — before this it needed a live SQL Server.
   `routes/aggregate.js` is deliberately still SQL-only: server-side GROUP BY
   needs a database by definition.
@@ -105,6 +106,10 @@ gets implemented. It applies to every phase after Phase 0.
   `services/connectionFor.js`.** Never call `getPool()` from a route that
   runs a query for a user: it is the shared service account and ignores the
   person's own SQL permissions. `scripts/test-sql-routes.js` checks this.
+- **"Create report" only checks what a new report clears**
+  (`NEW_REPORT_CLEARS` in `team-features.js`). If `newReport()` starts
+  clearing something else, add the key there too, or unsaved work is
+  discarded without a prompt. `scripts/e2e-new-report-guard.js` covers it.
 - **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
   audit behind it. Update the status file when a session ends.
 
@@ -196,19 +201,13 @@ one-off inline styles. If a new pattern genuinely doesn't fit the existing
 token set, extend the token set — don't hardcode a new color/radius
 locally.
 
-**Open: the three fonts are declared but never loaded.** `--font-display`,
-`--font-sans` and `--font-mono` name Space Grotesk, Inter Tight / DM Sans
-and JetBrains Mono, and nothing in the page fetches any of them — so every
-one falls through to `system-ui` / `ui-monospace`. The app has never actually
-rendered in its own typeface. Two ways to fix it, and it needs a decision
-rather than a default:
-
-- A `<link>` to Google Fonts is one line, and wrong for this product: a
-  self-hosted internal tool on a locked-down network would block it and sit
-  waiting on the request every page load.
-- Self-hosting the woff2 files under `public/fonts/` is the right answer for
-  a self-hosted app. All three are OFL-licensed, so redistribution is fine.
-  It means carrying ~200–400 KB of binary assets in the repo.
+**Fonts are self-hosted (2026-12-21).** `public/css/fonts.css` declares
+Space Grotesk, Inter Tight and JetBrains Mono from variable woff2 files in
+`public/css/fonts/` (Fontsource 5.3.1, OFL 1.1, latin subset, about 105 KB
+for all three). They live under `css/` so the sign-in page can load them
+before anyone has a session. Both `index.html` and `login.html` link
+`fonts.css` before `tokens.css`. Do not add a Google Fonts link: a
+self-hosted tool on a locked-down network would block it.
 
 ## Per-workspace status (update as phases complete)
 

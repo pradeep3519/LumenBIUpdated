@@ -9,12 +9,12 @@
     "diagnose": "node diagnose.js",
     "testdb": "node test-db.js",
     "adduser": "node scripts/add-user.js",
-    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts && npm run test:sql-routes && npm run test:login-throttle",
+    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts && npm run test:sql-routes && npm run test:login-throttle && npm run test:proxy",
     "test:matrix": "node scripts/test-matrix-visual.js",
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
     "test:governance": "node scripts/test-governance.js && node scripts/test-governance-ui.js",
-    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax",
+    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report",
     "e2e:matrix": "node scripts/e2e-matrix.js",
     "e2e:aggregate": "node scripts/e2e-aggregate.js",
     "spike": "node --expose-gc scripts/volume-spike.js",
@@ -29,7 +29,9 @@
     "test:model-autodetect": "node scripts/test-model-autodetect.js",
     "test:charts": "node scripts/test-bkcharts.js",
     "test:sql-routes": "node scripts/test-sql-routes.js",
-    "test:login-throttle": "node scripts/test-login-throttle.js"
+    "test:login-throttle": "node scripts/test-login-throttle.js",
+    "test:proxy": "node scripts/test-proxy-settings.js",
+    "e2e:new-report": "node scripts/e2e-new-report-guard.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

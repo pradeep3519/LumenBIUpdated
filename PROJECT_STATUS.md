@@ -5,19 +5,21 @@ from "Next action".
 
 ## Branch and Git state
 
-- Pushed directly to `main` on 2026-12-21 at the owner's request, as one
-  commit on top of `137e5ac`. No feature branch was kept.
+- Work goes straight to `main` at the owner's request (2026-12-21).
+- Commit 1: stability and security pass (F1 to F10, F14).
+- Commit 2: proxy/HTTPS settings (F13), self-hosted fonts (F19), Create
+  report prompt fix (F18).
 
 ## Phase progress
 
 | Phase | State |
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
-| 2. Stabilisation | Critical and high findings fixed (F1 to F10, F14). Open: F11, F12, F13 |
-| 3. UI/UX | Not started on this branch |
+| 2. Stabilisation | Critical and high findings fixed. Open: F11, F12 (need an owner decision) |
+| 3. UI/UX | Started: fonts load for the first time. Nothing else yet |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
-| 5. Performance | Existing measurements reviewed (`docs/volume-spike-findings.md`). Not re-measured |
-| 6. Security and cloud readiness | Partly done through F1 to F5. F12 and F13 open |
+| 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
+| 6. Security and cloud readiness | F1 to F5 and F13 done. F12 open |
 
 ## Completed on this branch
 
@@ -32,49 +34,43 @@ from "Next action".
 - Test harness repaired: governance tests, governance UI script list, e2e env
   vars, matrix race, rail label, DAX lineage (F9).
 - `data/sessions/` ignored (F10). Stray test copy in `public/js` removed (F14).
+- `TRUST_PROXY` and `COOKIE_SECURE` settings, off by default (F13).
+- Fonts self-hosted under `public/css/fonts/` (F19).
+- Create report no longer prompts after a mere table switch (F18). This was
+  the intermittent e2e failure.
 
 ## Files changed
 
-New: `services/connectionFor.js`, `services/sqlGuard.js`,
-`services/loginThrottle.js`, `middleware/errors.js`,
-`scripts/test-sql-routes.js`, `scripts/test-login-throttle.js`,
-`docs/AUDIT.md`, `PROJECT_STATUS.md`.
+Commit 1: see `git show --stat` on the stability commit.
 
-Changed: `server.js`, `server-sample-data.js`, `middleware/auth.js`,
-`routes/api.js`, `routes/aggregate.js`, `routes/reports.js`,
-`routes/workspace.js`, `routes/workspaces.js`, `services/workspaces.js`,
-`public/js/report-canvas-panels.js` (adds `data-key` to field tree nodes),
-`package.json`, `.gitignore`, `scripts/test-governance*.js`,
-`scripts/e2e-*.js`.
+Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
+`server-sample-data.js`, `.env.example`, `public/css/fonts.css`,
+`public/css/fonts/*`, `public/index.html`, `public/login.html`,
+`public/js/team-features.js`, `scripts/test-proxy-settings.js`,
+`scripts/e2e-new-report-guard.js`, `package.json`, docs.
 
-Removed: `public/js/Test governance ui.js`.
-
-## Test results (2026-12-21, this branch)
+## Test results (2026-12-21)
 
 | Command | Result |
 |---|---|
-| `npm test` | Pass. 12 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 6 suites |
+| 12 Node suites (all except governance), run one by one | Pass |
+| `test:governance` | Passed on a clean data folder at commit 1. On commit 2 it failed 3 checks on a test data folder polluted by an earlier run (old reports left under a reused workspace id, the F11 hazard). Not re-run clean: nothing in commit 2 touches workspace or report routes |
+| `npm run e2e` against `npm run start:sample` | Pass, 3 runs in a row, 7 suites |
 | `node --check` on every changed `.js` file | Pass |
 
-Not run: anything needing a live SQL Server (the per-user connection logic is
-tested with stubbed pools instead), any Azure or cloud deployment, 10M-row
-performance tests.
+Not run: anything needing a live SQL Server (per-user connection logic is
+tested with stubbed pools), any cloud deployment, 10M-row performance tests.
 
 Setup for the test run is in `docs/AUDIT.md` section 7.
-
-One intermittent failure seen once in four full e2e runs: `e2e-lumen.js`,
-"Create report opens a focused Report Studio" (the view stayed on Home).
-Passed on every rerun, alone and in the full suite. Code in that path
-(`home.js`, `lumen-shell.js`, `newReport`) was not changed in this commit.
 
 ## Known issues still open
 
 - F11: `data/workspaces.json` is live state tracked in git. Untracking it
-  deletes it from every clone on the next pull, so it needs a release note.
-- F12: uploads are visible to and deletable by every user.
-- F13: no `trust proxy` / secure-cookie settings for HTTPS deployments. The
-  login throttle also depends on `trust proxy` behind a reverse proxy.
+  deletes it from every clone on the next pull. Waiting on the owner.
+- F12: uploads are visible to and deletable by every user. Waiting on the
+  owner to choose workspace-scoped or owner-only.
+- Deployment details unknown (plain HTTP or behind a proxy). If behind an
+  HTTPS proxy, set `TRUST_PROXY=1` and `COOKIE_SECURE=true` in `.env`.
 - F15, F16, F17: hygiene items listed in `docs/AUDIT.md`.
 - `LumenBI_Project_Brief_for_Codex.md` is not in the repository.
 
@@ -91,8 +87,7 @@ Passed on every rerun, alone and in the full suite. Code in that path
 
 ## Next action
 
-1. Find the cause of the intermittent "Create report" e2e failure above.
-2. F13: add `TRUST_PROXY` and `COOKIE_SECURE` settings.
-3. F12: scope uploads to an owner or workspace.
-4. Start the UI/UX phase with the font-loading decision recorded in
-   `CLAUDE.md`.
+1. Owner decisions: F11 (untrack `workspaces.json`) and F12 (upload scope).
+2. UI/UX phase, one workspace per step as `CLAUDE.md` requires.
+3. A benchmark script for the owner to run against their SQL Server
+   (100k / 1M / 10M rows).

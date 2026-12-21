@@ -240,7 +240,8 @@ function newReport(opts) {
     showToast('You can view reports in this workspace but not create them', 'warn');
     return false;
   }
-  if (hasUnsavedChanges() && !confirm(
+  // Only what a new report clears counts; see NEW_REPORT_CLEARS.
+  if (hasUnsavedChanges({ only: NEW_REPORT_CLEARS }) && !confirm(
     `${currentReportName ? '"' + currentReportName + '"' : 'This report'} has unsaved changes. ` +
     'Start a new report anyway? The unsaved changes will be lost.')) {
     return false;
@@ -501,11 +502,25 @@ function markWorkspaceSaved() {
   catch (e) { console.error('Could not snapshot workspace state:', e.message); }
 }
 
-function hasUnsavedChanges() {
+// `only` limits the comparison to the snapshot keys a caller is about to
+// throw away. Starting a new report clears the report's pages, dashboard
+// tiles, layout and branding, and keeps the active table, pivot layout,
+// calculations and model. Comparing everything made "Create report" ask to
+// discard work it was not going to touch: switching tables alone triggered
+// it, but only when the switch came after the page had settled, so the same
+// action answered differently depending on timing.
+function hasUnsavedChanges(opts) {
   if (lastSavedSnapshotJSON === null) return false; // nothing loaded/saved yet this session — nothing to lose
-  try { return JSON.stringify(collectWorkspaceSnapshot()) !== lastSavedSnapshotJSON; }
-  catch (e) { return false; }
+  const only = opts && opts.only;
+  try {
+    if (!only) return JSON.stringify(collectWorkspaceSnapshot()) !== lastSavedSnapshotJSON;
+    const pick = snap => JSON.stringify(only.map(k => snap[k]));
+    return pick(collectWorkspaceSnapshot()) !== pick(JSON.parse(lastSavedSnapshotJSON));
+  } catch (e) { return false; }
 }
+
+// What newReport() clears. Keep in step with its body.
+const NEW_REPORT_CLEARS = ['reportPages', 'currentPageId', 'dashTiles', 'rbRows', 'rbColumns', 'reportBrand'];
 
 function initUnsavedChangesGuard() {
   window.addEventListener('beforeunload', e => {

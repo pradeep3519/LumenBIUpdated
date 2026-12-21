@@ -8,6 +8,20 @@
 
 require('dotenv').config();
 
+function parseTrustProxy(raw) {
+  const v = String(raw || '').trim();
+  if (!v || /^(false|0|no|off)$/i.test(v)) return false;
+  if (/^(true|yes|on)$/i.test(v)) return 1;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v; // e.g. "loopback" or "10.0.0.0/8, 127.0.0.1", passed to Express as-is
+}
+
+function parseCookieSecure(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'auto') return 'auto';
+  return /^(true|1|yes|on)$/.test(v);
+}
+
 const env = {
   PORT: Number(process.env.PORT) || 3000,
 
@@ -15,6 +29,25 @@ const env = {
   SESSION_SECRET: process.env.SESSION_SECRET || null, // validated below
   SESSION_MAX_AGE_HOURS: Number(process.env.SESSION_MAX_AGE_HOURS) || 12,
   sessionsDir: process.env.SESSIONS_DIR || require('path').join(__dirname, '..', 'data', 'sessions'),
+
+  /* ── Running behind a reverse proxy (IIS, nginx, Azure) ────────────────
+     Both are off unless set, which is exactly how the app behaved before
+     they existed.
+
+     TRUST_PROXY tells Express how many proxies sit in front of it, so that
+     req.ip is the real client (the sign-in throttle counts by it) and
+     req.secure reflects the proxy's HTTPS. Use a hop count (1 for a single
+     IIS/nginx/Azure front end), or an Express trust value such as
+     "loopback". "true" is read as 1, not as "trust every hop": trusting all
+     of them lets any client fake its address with an X-Forwarded-For header
+     and walk straight past the throttle.
+
+     COOKIE_SECURE marks the session cookie Secure, so browsers only send it
+     over HTTPS. "true" always; "auto" when the request came in over HTTPS.
+     Behind a proxy that terminates HTTPS, it needs TRUST_PROXY as well, or
+     the app thinks every request is plain HTTP and never sets the cookie. */
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  cookieSecure: parseCookieSecure(process.env.COOKIE_SECURE),
 
   // Database
   db: {
@@ -88,6 +121,15 @@ function validate() {
     );
   }
 
+  if (env.cookieSecure && env.trustProxy === false) {
+    problems.push(
+      `COOKIE_SECURE=${env.cookieSecure} is set but TRUST_PROXY is not. If HTTPS ends at a ` +
+      'reverse proxy (IIS, nginx, Azure), the app sees plain HTTP, will not set the ' +
+      'session cookie, and nobody stays signed in. Set TRUST_PROXY=1 too. (Ignore this ' +
+      'if Node itself serves HTTPS.)'
+    );
+  }
+
   if (env.db.instanceName && env.db.port) {
     problems.push('DB_INSTANCE and DB_PORT are both set — use one or the other.');
   }
@@ -95,4 +137,4 @@ function validate() {
   return problems;
 }
 
-module.exports = { env, validate };
+module.exports = { env, validate, _internals: { parseTrustProxy, parseCookieSecure } };
