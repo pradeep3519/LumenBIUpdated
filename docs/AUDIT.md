@@ -82,6 +82,8 @@ for the next developer. **Low** is hygiene.
 | F20 | n/a | Raised as "Power BI tables are global". Wrong: the Power BI connector (`routes/powerbi.js`, `services/powerbi.js`) is not wired in. The router is not mounted, `env.powerbi` and `metadataStore.registerPowerBiTable` do not exist, and requiring the service throws. Nothing to scope | **Withdrawn**. Recorded as unfinished code (F22) |
 | F22 | Low | Unfinished Power BI connector sits in the repo and crashes if required | Open. When finished, it must store the owning Lumen workspace (its `workspaceId` field is the Power BI workspace) and route reads through `tableAccess` |
 | F21 | High | `/api/compute/join` and `/pivot` let any signed-in user have the Python sidecar read any table with the app's own access | **Fixed** (keys checked before the request leaves) |
+| F23 | High | Overlapping data loads: a slower, older `boot()` could land last, leaving the table picker on one table and the rows from another. Visuals built then mixed the two. This was the intermittent `e2e-matrix` failure | **Fixed** (each load takes a sequence number; an overtaken load drops its result) |
+| F24 | Low | Two Windows-1252 bytes in UTF-8 files: users saw "\ufffd" in the truncation warning toast, and in the sample server's start-up log | **Fixed**, and `scripts/test-encoding.js` now checks every tracked text file |
 
 ### F1. Report read bypass through the legacy route
 

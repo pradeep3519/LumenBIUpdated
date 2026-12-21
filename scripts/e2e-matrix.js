@@ -4,6 +4,7 @@
  * (expects PIVOT_URL, default http://localhost:3111)
  */
 const { chromium } = require('playwright');
+const { selectTableAndWait } = require('./e2e-table');
 const BASE = process.env.PIVOT_URL || process.env.PIVOT_BASE || 'http://localhost:3111';
 const USER = process.env.PIVOT_USER || 'e2etest';
 const PASS = process.env.PIVOT_PASS || 'e2etest123';
@@ -65,22 +66,8 @@ const check = (label, cond, detail) => {
   // Pick a table that actually has rows in sample mode (the default table
   // in metadata points at a SQL table this offline container can't reach).
   await page.waitForFunction(() => document.querySelectorAll('#tableSelect option').length > 1, null, { timeout: 20000 });
-  await page.evaluate(async () => {
-    const sel = document.getElementById('tableSelect');
-    const opt = [...sel.options]
-      .map(o => ({ o, n: parseInt((o.textContent.match(/\((\d+)\)\s*$/) || [0, 0])[1], 10) }))
-      .sort((a, b) => b.n - a.n)[0];
-    // Remember the rows already loaded: the change handler fetches the new
-    // table asynchronously, and until it lands rawData is still the OLD
-    // table. Building the visual from those columns made it reference a
-    // table it does not read from.
-    window.__e2ePrevRows = typeof rawData !== 'undefined' ? rawData : null;
-    sel.value = opt.o.value;
-    sel.dispatchEvent(new Event('change'));
-  });
-  await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0
-    && (rawData !== window.__e2ePrevRows || document.getElementById('tableSelect').value === currentTable && window.__e2ePrevRows === null),
-    null, { timeout: 30000 });
+  // The widest table, and only once its own rows are in (see e2e-table.js).
+  await selectTableAndWait(page);
   check('app booted with data', true);
 
   // Build the matrix through the app's own API rather than by dragging —

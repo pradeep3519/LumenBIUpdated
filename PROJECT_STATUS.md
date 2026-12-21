@@ -16,7 +16,8 @@ from "Next action".
 - Then: F20 withdrawn (Power BI connector not wired in), Report canvas
   sizing (U1), shell ribbon overflow and drawer shadow (U2, U3), Model
   workspace (U4 to U6, U10), shared properties-drawer helper, Data
-  workspace (U7, U12, U13).
+  workspace (U7, U12, U13), overlapping data loads (F23), mis-encoded
+  characters (F24).
 
 ## Phase progress
 
@@ -64,8 +65,8 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 
 | Command | Result |
 |---|---|
-| `npm test` | Pass. 14 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 12 suites |
+| `npm test` | Pass. 15 suites |
+| `npm run e2e` against `npm run start:sample` | Pass. 13 suites, three runs in a row |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is

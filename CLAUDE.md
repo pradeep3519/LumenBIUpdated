@@ -127,6 +127,11 @@ gets implemented. It applies to every phase after Phase 0.
   1280px** through `watchPropertiesDrawer(hostId, onClose)` in `shell.js`.
   Mark "nothing worth showing" with an element of class `mdl-editor-idle`
   inside the panel; anything else slides the drawer in. Model and Data use it.
+- **Browser tests switch tables with `selectTableAndWait(page, key)`**
+  (`scripts/e2e-table.js`). Waiting for `rawData.length > 0` after a switch
+  passes on the previous table's rows and builds visuals from the wrong
+  columns. In the app, `boot()` drops a load that a newer one has overtaken
+  (`bootSeq`); keep that check after every await if boot() grows.
 - **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
   audit behind it. Update the status file when a session ends.
 

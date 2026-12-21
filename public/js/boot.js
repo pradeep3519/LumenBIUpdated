@@ -164,7 +164,17 @@ async function fetchApi(url) {
   return json;
 }
 
+// boot() is called from several places (start-up, the table picker, refresh,
+// loading a report) and they can overlap. Each call takes a number; a call
+// that a newer one has overtaken drops its result instead of writing it.
+// Without this a slower, older load could land last: currentTable said one
+// table while rawData held another's rows, and a visual built then mixed the
+// two. Seen as an intermittent e2e-matrix failure.
+let bootSeq = 0;
+const bootSuperseded = seq => seq !== bootSeq;
+
 async function boot() {
+  const seq = ++bootSeq;
   // reportArea belonged to the old single-result Pivot Builder; the Report
   // workspace now shows its own loading state per-visual on the canvas, so
   // this is guarded rather than removed outright — boot() is shared by
@@ -173,9 +183,11 @@ async function boot() {
   if (area) area.innerHTML = '<div class="loading"><div class="spinner"></div> Loading data…</div>';
   try {
     await loadTableList();
+    if (bootSuperseded(seq)) return;
 
     if (currentTable === 'all') {
       const result = await buildUnifiedModel();
+      if (bootSuperseded(seq)) return;
       rawData = result.rows;
       fields = { numeric: result.numeric, dimensions: result.dimensions };
       const tableCount = new Set(Object.values(fieldSource)).size;
@@ -188,6 +200,7 @@ async function boot() {
 
     if (currentTable === 'model') {
       const result = await buildModelResult();
+      if (bootSuperseded(seq)) return;
       if (!result) throw new Error('The model has no relationships yet.');
       rawData = result.rows;
       fields = { numeric: result.numeric, dimensions: result.dimensions };
@@ -205,6 +218,7 @@ async function boot() {
 
     if (currentTable && currentTable.startsWith('query:')) {
       const saved = await loadSavedQuery(currentTable.slice(6));
+      if (bootSuperseded(seq)) return;
       rawData = saved.rows;
       fields = { numeric: [...saved.numeric], dimensions: [...saved.dimensions] };
       fieldSource = {};
@@ -219,6 +233,7 @@ async function boot() {
 
     const q = currentTable ? `?table=${encodeURIComponent(currentTable)}` : '';
     const [dj, fj] = await Promise.all([fetchApi('/api/data' + q), fetchApi('/api/fields' + q)]);
+    if (bootSuperseded(seq)) return;
     if (!Array.isArray(dj.data)) {
       throw new Error('/api/data did not return a "data" array. It returned: ' + JSON.stringify(dj).slice(0, 200));
     }
@@ -233,7 +248,7 @@ async function boot() {
     if (dj.truncated) {
       rawDataTruncation = { returned: dj.returnedRows, total: dj.totalRows };
       const range = Number.isFinite(dj.totalRows) ? ` of ${dj.totalRows.toLocaleString()} rows` : ' rows; more rows exist (full count not requested)';
-      showToast(`Loaded the first ${dj.returnedRows.toLocaleString()}${range} � browser totals use this sample. Use Report for full-table aggregates.`, 'warn');
+      showToast(`Loaded the first ${dj.returnedRows.toLocaleString()}${range} \u2014 browser totals use this sample. Use Report for full-table aggregates.`, 'warn');
     } else {
       rawDataTruncation = null;
     }
@@ -272,6 +287,7 @@ async function boot() {
       if (typeof applyDaxColumns === 'function') applyDaxColumns(currentTable);
     }
   } catch(e) {
+    if (bootSuperseded(seq)) return;
     rawData = [];
     fields = { numeric: [], dimensions: [] };
     document.getElementById('refreshInfo').innerHTML = '<span class="refresh-dot" style="background:var(--danger);"></span>Load failed';

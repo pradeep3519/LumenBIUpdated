@@ -7,6 +7,7 @@
  *   node scripts/e2e-lumen.js        (expects a sample-data server running)
  */
 const { chromium } = require('playwright');
+const { selectTableAndWait } = require('./e2e-table');
 const fs = require('fs');
 const path = require('path');
 
@@ -125,15 +126,8 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   await page.waitForFunction(() => document.querySelectorAll('#tableSelect option').length > 1, null, { timeout: 20000 });
 
   // Load the widest sample table so every screen has something real to show.
-  await page.evaluate(() => {
-    const sel = document.getElementById('tableSelect');
-    const opt = [...sel.options]
-      .map(o => ({ o, n: parseInt((o.textContent.match(/\((\d+)\)\s*$/) || [0, 0])[1], 10) }))
-      .sort((a, b) => b.n - a.n)[0];
-    sel.value = opt.o.value;
-    sel.dispatchEvent(new Event('change'));
-  });
-  await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
+  // The widest table, and only once its own rows are in (see e2e-table.js).
+  await selectTableAndWait(page);
   check('app booted with data', true);
 
   // ── One account, and it is the one the session actually used ───────────

@@ -15,6 +15,7 @@
  * Run against a sample-data server:  node scripts/e2e-aggregate.js
  */
 const { chromium } = require('playwright');
+const { selectTableAndWait } = require('./e2e-table');
 const BASE = process.env.PIVOT_URL || process.env.PIVOT_BASE || 'http://localhost:3111';
 const USER = process.env.PIVOT_USER || 'e2etest';
 const PASS = process.env.PIVOT_PASS || 'e2etest123';
@@ -73,16 +74,13 @@ const check = (label, cond, detail) => {
 
   await page.waitForFunction(() => document.querySelectorAll('#tableSelect option').length > 1,
     null, { timeout: 20000 });
-  await page.evaluate(() => {
-    const sel = document.getElementById('tableSelect');
-    const opt = [...sel.options]
-      .map(o => ({ o, n: parseInt((o.textContent.match(/\((\d+)\)\s*$/) || [0, 0])[1], 10) }))
-      .sort((a, b) => b.n - a.n)[0];
-    sel.value = opt.o.value;
-    sel.dispatchEvent(new Event('change'));
-  });
-  await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0,
-    null, { timeout: 30000 });
+  // Pinned to FundPerformance. This test retargets a sample visual at a fake
+  // SQL table, which only works while the visual's fields resolve to one
+  // table. It used to ask for the widest table, but its waits let it read
+  // the start-up table's rows (FundPerformance) instead, which is the
+  // configuration it actually tested. With Transactions' fields (Year is in
+  // several tables) the model resolver rightly refuses the fake table.
+  await selectTableAndWait(page, 'sample:FundPerformance');
   check('app booted with data', true);
 
   // ── 1. Feature off: nothing changes ──────────────────────────────────

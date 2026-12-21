@@ -12,6 +12,7 @@
    =========================================================================== */
 
 const { chromium } = require('playwright');
+const { selectTableAndWait } = require('./e2e-table');
 const BASE = process.env.PIVOT_URL || process.env.PIVOT_BASE || 'http://localhost:3111';
 const USER = process.env.PIVOT_USER || 'e2etest';
 const PASS = process.env.PIVOT_PASS || 'e2etest123';
@@ -42,14 +43,9 @@ const check = (label, cond, detail) => {
   await page.waitForFunction(() => typeof hasUnsavedChanges === 'function' && typeof lastSavedSnapshotJSON !== 'undefined' && lastSavedSnapshotJSON !== null, null, { timeout: 20000 });
   await page.evaluate(() => newReport({ quiet: true }));
 
-  const other = await page.evaluate(() => {
-    const sel = document.getElementById('tableSelect');
-    const pick = [...sel.options].map(o => o.value).find(v => v && v !== currentTable);
-    sel.value = pick;
-    sel.dispatchEvent(new Event('change'));
-    return pick;
-  });
-  await page.waitForFunction(t => currentTable === t && rawData.length > 0, other, { timeout: 30000 });
+  const other = await page.evaluate(() => [...document.querySelectorAll('#tableSelect option')]
+    .map(o => o.value).find(v => v && v !== currentTable && !/^(all|model)$/.test(v)));
+  await selectTableAndWait(page, other);
 
   let n = dialogs.length;
   // Read the page-leave guard first: opening a new report resets the baseline.

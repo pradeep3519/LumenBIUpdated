@@ -408,7 +408,7 @@ async function startSampleServer() {
   app.listen(env.PORT, () => {
     console.log(`\nPivot Reporter running at http://localhost:${env.PORT}`);
     console.log(`    ${Object.keys(TABLES).length} tables, ${total} rows of sample hedge fund data\n`);
-    Object.entries(TABLES).forEach(([k, t]) => console.log(`    • ${k.padEnd(17)} ${String(t.rows.length).padStart(5)} rows`));
+    Object.entries(TABLES).forEach(([k, t]) => console.log(`    \u2022 ${k.padEnd(17)} ${String(t.rows.length).padStart(5)} rows`));
     console.log('');
   });
 }
