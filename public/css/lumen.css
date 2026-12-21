@@ -1,0 +1,1200 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Lumen BI — application shell, Home, Explore and the authoring ribbons.
+
+   Loaded after index.html's own <style>, so it wins ties on equal specificity
+   without needing !important. It only ADDS components; the workspaces'
+   existing rules are untouched and pick up the new palette through the
+   token aliases in index.html's :root.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+body{background:var(--bg);color:var(--text);}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────
+   Labelled groups (WORKSPACE / AUTHOR), not a bare icon rail: the reference
+   shows the destination names, and two of the seven destinations (Home,
+   Explore) are not authoring surfaces at all, so grouping carries meaning. */
+.lm-sidebar{width:186px;flex-shrink:0;background:var(--lm-sidebar);border-right:1px solid var(--sidebar-border);
+  display:flex;flex-direction:column;overflow:hidden;transition:width .16s ease;}
+.lm-sidebar .lm-brand{display:flex;align-items:center;gap:9px;height:48px;padding:0 14px;flex-shrink:0;}
+.lm-sidebar .lm-brand-mark{width:26px;height:26px;border-radius:6px;background:var(--gradient-brand);
+  color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);
+  font-weight:700;font-size:13px;flex-shrink:0;}
+.lm-sidebar .lm-brand-name{font-family:var(--font-display);font-weight:600;font-size:14.5px;letter-spacing:-.2px;
+  color:var(--text);white-space:nowrap;}
+.lm-nav{flex:1;overflow-y:auto;padding:6px 8px 10px;}
+.lm-nav-group{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);
+  padding:12px 8px 5px;white-space:nowrap;}
+.lm-nav-item{display:flex;align-items:center;gap:9px;width:100%;padding:6.5px 8px;border:none;
+  background:transparent;color:var(--lm-sidebar-foreground);font-size:13px;font-family:inherit;
+  border-radius:var(--radius);cursor:pointer;text-align:left;white-space:nowrap;position:relative;}
+.lm-nav-item svg{width:15px;height:15px;flex-shrink:0;stroke-width:1.9;}
+.lm-nav-item:hover{background:var(--lm-sidebar-accent);}
+.lm-nav-item.active{background:var(--lm-sidebar-accent);color:var(--lm-sidebar-accent-foreground);font-weight:600;}
+.lm-nav-item.active::before{content:'';position:absolute;left:-8px;top:5px;bottom:5px;width:2.5px;
+  border-radius:0 2px 2px 0;background:var(--accent);}
+.lm-sidebar-foot{border-top:1px solid var(--sidebar-border);padding:8px;flex-shrink:0;}
+.lm-collapse-btn{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border:none;background:transparent;
+  color:var(--muted);font-size:12px;font-family:inherit;border-radius:var(--radius);cursor:pointer;white-space:nowrap;}
+.lm-collapse-btn:hover{background:var(--lm-sidebar-accent);color:var(--text);}
+.lm-collapse-btn svg{width:14px;height:14px;flex-shrink:0;}
+body.lm-rail .lm-sidebar{width:52px;}
+body.lm-rail .lm-sidebar .lm-brand-name,
+body.lm-rail .lm-nav-group,
+body.lm-rail .lm-nav-item span,
+body.lm-rail .lm-collapse-btn span{display:none;}
+body.lm-rail .lm-nav-item,body.lm-rail .lm-collapse-btn{justify-content:center;}
+body.lm-rail .lm-collapse-btn svg{transform:rotate(180deg);}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────
+   Three zones: what you are looking at (breadcrumb + document actions),
+   how to find something (command search), and what state it is in
+   (refresh / Preview / Publish / account). */
+.lm-topbar{height:48px;flex-shrink:0;display:flex;align-items:center;gap:14px;padding:0 12px;
+  background:var(--lm-surface);border-bottom:1px solid var(--border);}
+.lm-crumb{display:flex;align-items:center;gap:7px;font-size:12.5px;min-width:0;white-space:nowrap;}
+.lm-crumb .c-dim{color:var(--muted);}
+.lm-crumb .c-sep{color:var(--muted);opacity:.45;}
+.lm-crumb .c-cur{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;max-width:240px;}
+.lm-doc-actions{display:flex;align-items:center;gap:2px;}
+.lm-iconbtn{width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:transparent;
+  border:none;border-radius:var(--radius);color:var(--muted);cursor:pointer;flex-shrink:0;}
+.lm-iconbtn svg{width:15px;height:15px;stroke-width:1.9;}
+.lm-iconbtn:hover:not(:disabled){background:var(--surface2);color:var(--text);}
+.lm-iconbtn:disabled{opacity:.38;cursor:default;}
+.lm-saved{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap;}
+.lm-saved svg{width:13px;height:13px;color:var(--success);}
+.lm-search{flex:1;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;
+  background:var(--lm-input);border:1px solid var(--border);border-radius:var(--radius);color:var(--muted);
+  font-size:12.5px;cursor:pointer;font-family:inherit;}
+.lm-search:hover{border-color:var(--border-strong);}
+.lm-search svg{width:14px;height:14px;flex-shrink:0;}
+.lm-search .kbd{margin-left:auto;font-size:10.5px;font-family:var(--font-mono);color:var(--muted);
+  border:1px solid var(--border);border-radius:3px;padding:1px 4px;}
+.lm-topbar-right{display:flex;align-items:center;gap:7px;flex-shrink:0;margin-left:auto;}
+.lm-refreshed{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:4px 8px;
+  border:1px solid var(--border);border-radius:var(--radius);background:var(--lm-surface);white-space:nowrap;cursor:pointer;}
+.lm-refreshed svg{width:13px;height:13px;color:var(--accent);}
+.lm-refreshed:hover{border-color:var(--border-strong);}
+.lm-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:var(--radius);
+  font-size:12.5px;font-family:inherit;font-weight:500;cursor:pointer;border:1px solid transparent;white-space:nowrap;}
+.lm-btn svg{width:14px;height:14px;stroke-width:2;}
+.lm-btn.ghost{background:transparent;color:var(--text);}
+.lm-btn.ghost:hover{background:var(--surface2);}
+.lm-btn.outline{background:var(--lm-surface);color:var(--text);border-color:var(--border);}
+.lm-btn.outline:hover{border-color:var(--border-strong);background:var(--surface2);}
+.lm-btn.primary{background:var(--accent);color:var(--accent-fg);}
+.lm-btn.primary:hover{background:color-mix(in oklab,var(--accent) 88%,black);}
+.lm-avatar{width:26px;height:26px;border-radius:50%;background:var(--gradient-brand);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;
+  text-transform:uppercase;cursor:pointer;flex-shrink:0;border:none;font-family:inherit;}
+.lm-bell{position:relative;}
+.lm-bell .dot{position:absolute;top:3px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--danger);
+  border:1.5px solid var(--lm-surface);}
+
+/* ── Page header strip (title + subtitle + right-hand mode chip) ────────── */
+.lm-pagehead{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--lm-surface);
+  border-bottom:1px solid var(--border);flex-shrink:0;min-height:40px;}
+.lm-pagehead h1{font-size:14.5px;font-weight:700;letter-spacing:-.15px;color:var(--text);margin:0;white-space:nowrap;}
+.lm-pagehead .sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-pagehead .right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.lm-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 8px;border-radius:var(--radius);
+  border:1px solid var(--border);background:var(--surface2);color:var(--muted);white-space:nowrap;}
+.lm-chip.ok{color:color-mix(in oklab,var(--success) 78%,var(--text));
+  background:color-mix(in oklab,var(--success) 12%,transparent);border-color:color-mix(in oklab,var(--success) 30%,transparent);}
+.lm-chip.warn{color:color-mix(in oklab,var(--warning) 74%,var(--text));
+  background:color-mix(in oklab,var(--warning) 14%,transparent);border-color:color-mix(in oklab,var(--warning) 32%,transparent);}
+.lm-chip.bad{color:color-mix(in oklab,var(--danger) 80%,var(--text));
+  background:color-mix(in oklab,var(--danger) 12%,transparent);border-color:color-mix(in oklab,var(--danger) 30%,transparent);}
+.lm-chip.accent{color:var(--accent);background:color-mix(in oklab,var(--accent) 10%,transparent);
+  border-color:color-mix(in oklab,var(--accent) 26%,transparent);}
+
+/* ── Ribbon ──────────────────────────────────────────────────────────────
+   Grouped commands with a small-caps group label, separated by a rule.
+   Every button here dispatches to a function that already exists in the
+   app — the ribbon is a surface over the engine, not a second engine. */
+.lm-ribbon{display:flex;align-items:center;gap:0;padding:0 14px;height:36px;flex-shrink:0;overflow-x:auto;
+  background:var(--lm-surface);border-bottom:1px solid var(--border);}
+.lm-ribbon::-webkit-scrollbar{height:0;}
+.lm-rgroup{display:flex;align-items:center;gap:2px;padding:0 10px;height:100%;position:relative;}
+.lm-rgroup+.lm-rgroup::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:1px;background:var(--border);}
+.lm-rgroup>.lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+  margin-right:5px;white-space:nowrap;font-weight:600;}
+.lm-rbtn{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border:none;background:transparent;
+  color:var(--text);font-size:12px;font-family:inherit;border-radius:var(--radius);cursor:pointer;white-space:nowrap;}
+.lm-rbtn svg{width:13.5px;height:13.5px;stroke-width:1.9;color:var(--muted);flex-shrink:0;}
+.lm-rbtn:hover{background:var(--surface2);}
+.lm-rbtn:hover svg{color:var(--accent);}
+.lm-rbtn.active{background:color-mix(in oklab,var(--accent) 11%,transparent);color:var(--accent);font-weight:600;}
+.lm-rbtn.active svg{color:var(--accent);}
+.lm-rbtn:disabled{opacity:.4;cursor:default;}
+.lm-rbtn:disabled:hover{background:transparent;}
+.lm-rseg{display:flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;height:24px;}
+.lm-rseg .lm-rbtn{border-radius:0;height:100%;}
+.lm-rseg .lm-rbtn+.lm-rbtn{border-left:1px solid var(--border);}
+
+/* ── Status bar ───────────────────────────────────────────────────────── */
+.lm-statusbar{height:26px;flex-shrink:0;display:flex;align-items:center;gap:0;padding:0 14px;font-size:11px;
+  color:var(--muted);background:var(--lm-surface);border-top:1px solid var(--border);overflow:hidden;}
+.lm-statusbar .seg{display:flex;align-items:center;gap:6px;padding:0 9px;white-space:nowrap;}
+.lm-statusbar .seg+.seg{border-left:1px solid var(--border);}
+.lm-statusbar .right{margin-left:auto;display:flex;align-items:center;}
+.lm-statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--success);flex-shrink:0;}
+.lm-statusbar .dot.warn{background:var(--warning);}
+.lm-statusbar .dot.bad{background:var(--danger);}
+.lm-statusbar .env{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.6px;padding:1px 5px;border-radius:3px;
+  background:var(--surface2);border:1px solid var(--border);color:var(--muted);}
+
+/* ── Generic cards / panels used by Home and Explore ─────────────────── */
+.lm-card{background:var(--lm-surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+.lm-card>header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);}
+.lm-card>header h2{font-size:10px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);
+  font-weight:600;margin:0;white-space:nowrap;}
+.lm-card>header .actions{margin-left:auto;display:flex;align-items:center;gap:4px;}
+.lm-seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+.lm-seg button{border:none;background:transparent;font-family:inherit;font-size:11.5px;padding:3px 10px;
+  color:var(--muted);cursor:pointer;}
+.lm-seg button+button{border-left:1px solid var(--border);}
+.lm-seg button:hover{background:var(--surface2);color:var(--text);}
+.lm-seg button.active{background:var(--accent);color:var(--accent-fg);font-weight:600;}
+
+.lm-listrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);
+  font-size:12.5px;cursor:pointer;}
+.lm-listrow:last-child{border-bottom:none;}
+.lm-listrow:hover{background:var(--row-hover);}
+.lm-listrow .star{color:var(--muted);cursor:pointer;flex-shrink:0;display:flex;}
+.lm-listrow .star svg{width:14px;height:14px;}
+.lm-listrow .star.on svg{fill:var(--measure);color:var(--measure);}
+.lm-listrow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;}
+.lm-tag{font-size:10px;font-weight:600;padding:1.5px 6px;border-radius:3px;white-space:nowrap;flex-shrink:0;}
+.lm-tag.report{background:color-mix(in oklab,var(--accent) 13%,transparent);color:var(--accent);}
+.lm-tag.model{background:color-mix(in oklab,var(--chart-4) 15%,transparent);color:color-mix(in oklab,var(--chart-4) 80%,var(--text));}
+.lm-tag.dataset{background:color-mix(in oklab,var(--chart-2) 18%,transparent);color:color-mix(in oklab,var(--chart-2) 72%,var(--text));}
+.lm-tag.query{background:color-mix(in oklab,var(--measure) 18%,transparent);color:color-mix(in oklab,var(--measure) 68%,var(--text));}
+
+/* ── Home ────────────────────────────────────────────────────────────── */
+.lm-home{flex:1;overflow:auto;padding:14px 16px 20px;background:var(--bg);}
+.lm-home-grid{display:grid;grid-template-columns:minmax(0,1fr) 302px;gap:14px;align-items:start;max-width:1560px;}
+@media (max-width:1180px){.lm-home-grid{grid-template-columns:minmax(0,1fr);} }
+.lm-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(212px,1fr));gap:12px;margin-bottom:14px;}
+.lm-quick button{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;text-align:left;font-family:inherit;
+  background:var(--lm-surface);border:1px solid var(--border);border-radius:var(--radius);cursor:pointer;}
+.lm-quick button:hover{border-color:var(--accent);box-shadow:var(--shadow-pop);}
+.lm-quick .ic{width:28px;height:28px;border-radius:var(--radius);background:var(--surface2);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.lm-quick .ic svg{width:15px;height:15px;stroke-width:1.9;}
+.lm-quick .t{font-size:13px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;}
+.lm-quick .t .plus{color:var(--muted);font-weight:400;}
+.lm-quick .d{font-size:11.5px;color:var(--muted);margin-top:2px;}
+.lm-recent-head,.lm-recent-row{display:grid;grid-template-columns:22px minmax(120px,2fr) 84px 1.2fr 1fr .9fr 1fr 26px;
+  gap:10px;align-items:center;padding:7px 12px;font-size:12.5px;}
+.lm-recent-head{font-size:10.5px;color:var(--muted);border-bottom:1px solid var(--border);text-transform:none;font-weight:500;}
+.lm-recent-row{border-bottom:1px solid var(--border);cursor:pointer;}
+.lm-recent-row:last-child{border-bottom:none;}
+.lm-recent-row:hover{background:var(--row-hover);}
+.lm-recent-row .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-recent-row .dim{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-recent-row .go{color:var(--muted);display:flex;justify-content:flex-end;}
+.lm-recent-row .go svg{width:13px;height:13px;}
+@media (max-width:1000px){
+  .lm-recent-head,.lm-recent-row{grid-template-columns:22px minmax(100px,2fr) 78px 1fr 26px;}
+  .lm-recent-head span:nth-child(n+5):nth-child(-n+7),
+  .lm-recent-row>*:nth-child(n+5):nth-child(-n+7){display:none;}
+}
+.lm-refresh-grid{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:12px;padding:12px;}
+@media (max-width:900px){.lm-refresh-grid{grid-template-columns:minmax(0,1fr);} }
+.lm-refresh-item{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--border);
+  border-radius:var(--radius);margin-bottom:8px;background:var(--lm-surface);}
+.lm-refresh-item:last-child{margin-bottom:0;}
+.lm-refresh-item .nm{font-size:12.5px;font-weight:500;}
+.lm-refresh-item .mt{font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--font-mono);}
+.lm-refresh-item .st{margin-left:auto;width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.lm-next{border:1px solid var(--border);border-radius:var(--radius);padding:13px;text-align:center;
+  background:var(--surface2);display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;}
+.lm-next .lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;
+  align-self:flex-start;}
+.lm-next .clock{font-family:var(--font-mono);font-size:27px;font-weight:600;letter-spacing:-.5px;color:var(--text);
+  margin-top:8px;}
+.lm-next .sub{font-size:11px;color:var(--muted);margin-bottom:9px;}
+.lm-side-list button{display:flex;align-items:center;gap:9px;width:100%;padding:7px 12px;background:transparent;
+  border:none;border-bottom:1px solid var(--border);font-family:inherit;font-size:12.5px;color:var(--text);
+  cursor:pointer;text-align:left;}
+.lm-side-list button:last-child{border-bottom:none;}
+.lm-side-list button:hover{background:var(--row-hover);}
+.lm-side-list button.active{background:var(--lm-sidebar-accent);font-weight:600;}
+.lm-side-list svg{width:14px;height:14px;color:var(--muted);flex-shrink:0;}
+.lm-side-list .n{margin-left:auto;font-size:11px;color:var(--muted);font-family:var(--font-mono);}
+.lm-ask{padding:12px;}
+.lm-ask p{font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px;}
+.lm-ask input{width:100%;height:30px;padding:0 10px;background:var(--lm-input);border:1px solid var(--border);
+  border-radius:var(--radius);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;}
+.lm-ask input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in oklab,var(--accent) 14%,transparent);}
+.lm-ask .sug{display:flex;align-items:center;gap:8px;width:100%;margin-top:7px;padding:7px 9px;background:transparent;
+  border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:12px;color:var(--text);
+  cursor:pointer;text-align:left;}
+.lm-ask .sug:hover{border-color:var(--accent);color:var(--accent);}
+.lm-ask .sug svg{width:13px;height:13px;color:var(--muted);flex-shrink:0;}
+.lm-ask .sug:hover svg{color:var(--accent);}
+
+/* ── Explore ─────────────────────────────────────────────────────────── */
+.lm-explore{flex:1;display:grid;grid-template-columns:214px minmax(0,1fr) 300px;gap:12px;padding:12px 14px 14px;
+  overflow:hidden;background:var(--bg);}
+@media (max-width:1240px){.lm-explore{grid-template-columns:190px minmax(0,1fr);} .lm-explore .lm-ask-panel{display:none;} }
+@media (max-width:900px){.lm-explore{grid-template-columns:minmax(0,1fr);overflow:auto;} .lm-explore .lm-picker{display:none;} }
+.lm-picker{overflow-y:auto;padding:12px;}
+.lm-picker>.h{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;
+  margin-bottom:8px;}
+.lm-picker .grp{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);
+  margin:14px 0 5px;font-weight:600;}
+.lm-picker .grp:first-of-type{margin-top:0;}
+.lm-picker button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;background:transparent;border:none;
+  border-radius:var(--radius);font-family:inherit;font-size:12.5px;color:var(--text);cursor:pointer;text-align:left;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lm-picker button svg{width:13px;height:13px;flex-shrink:0;color:var(--muted);}
+.lm-picker button:hover{background:var(--surface2);}
+.lm-picker button.on{background:var(--lm-sidebar-accent);color:var(--accent);font-weight:600;}
+.lm-picker button.on svg{color:var(--accent);}
+.lm-picker .measure svg{color:var(--measure);}
+.lm-explore-main{display:flex;flex-direction:column;gap:12px;overflow-y:auto;min-width:0;}
+.lm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;flex-shrink:0;}
+.lm-kpi{background:var(--lm-surface);border:1px solid var(--border);border-radius:var(--radius);padding:11px 13px;}
+.lm-kpi .l{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;}
+.lm-kpi .v{font-size:23px;font-weight:700;letter-spacing:-.6px;margin-top:5px;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-kpi .d{font-size:11.5px;margin-top:3px;color:var(--muted);}
+.lm-kpi .d.up{color:color-mix(in oklab,var(--success) 80%,var(--text));}
+.lm-kpi .d.down{color:color-mix(in oklab,var(--danger) 82%,var(--text));}
+.lm-chartbox{position:relative;padding:12px;height:252px;}
+.lm-explore-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;flex-shrink:0;}
+@media (max-width:1100px){.lm-explore-row{grid-template-columns:minmax(0,1fr);} }
+.lm-contrib{display:flex;align-items:center;gap:9px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px;}
+.lm-contrib:last-child{border-bottom:none;}
+.lm-contrib .arr{width:14px;height:14px;flex-shrink:0;}
+.lm-contrib .arr.up{color:color-mix(in oklab,var(--success) 80%,var(--text));}
+.lm-contrib .arr.down{color:color-mix(in oklab,var(--danger) 82%,var(--text));}
+.lm-contrib .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-contrib .val{font-family:var(--font-mono);font-size:12px;font-weight:600;}
+.lm-contrib .val.up{color:color-mix(in oklab,var(--success) 80%,var(--text));}
+.lm-contrib .val.down{color:color-mix(in oklab,var(--danger) 82%,var(--text));}
+.lm-ask-panel{overflow-y:auto;display:flex;flex-direction:column;}
+.lm-ask-panel .body{padding:12px;display:flex;flex-direction:column;gap:11px;}
+.lm-ask-panel .qbox{border:1px solid var(--border);border-radius:var(--radius);padding:9px 11px;background:var(--surface2);}
+.lm-ask-panel .qbox .l{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;}
+.lm-ask-panel .qbox .q{font-size:12.5px;margin-top:4px;color:var(--text);}
+.lm-ask-panel .sec{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;}
+.lm-ask-panel .analysis{font-size:12.5px;line-height:1.62;color:var(--text);}
+.lm-ask-panel .visual{border:1px solid var(--border);border-radius:var(--radius);height:132px;padding:8px;position:relative;}
+.lm-dims{display:flex;flex-wrap:wrap;gap:6px;}
+.lm-dims span{font-family:var(--font-mono);font-size:11px;padding:3px 7px;border-radius:3px;
+  background:color-mix(in oklab,var(--accent) 10%,transparent);color:var(--accent);
+  border:1px solid color-mix(in oklab,var(--accent) 22%,transparent);}
+.lm-showcalc{display:flex;align-items:center;gap:7px;width:100%;padding:8px 10px;background:var(--surface2);
+  border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:12px;color:var(--text);cursor:pointer;}
+.lm-showcalc:hover{border-color:var(--border-strong);}
+.lm-showcalc code{font-family:var(--font-mono);font-size:11px;color:var(--muted);}
+.lm-calc-src{display:none;margin-top:8px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--radius);padding:10px;font-family:var(--font-mono);font-size:11px;line-height:1.7;
+  color:var(--text);white-space:pre-wrap;}
+.lm-calc-src.open{display:block;}
+.lm-empty{padding:26px 16px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.6;}
+
+/* ── Legacy rail is retained (hidden) so the existing view-switch
+      listener in calculations.js keeps working unmodified. ───────────── */
+.icon-rail{display:none !important;}
+
+/* Unsaved marker on the save icon — team-features.js toggles .has-unsaved. */
+.lm-iconbtn.has-unsaved{color:var(--measure);}
+.lm-iconbtn.has-unsaved::after{content:'';position:absolute;margin:-11px 0 0 11px;width:5px;height:5px;
+  border-radius:50%;background:var(--measure);}
+.lm-iconbtn{position:relative;}
+.lm-saved.dirty{color:color-mix(in oklab,var(--measure) 74%,var(--text));}
+.lm-saved.dirty svg{color:var(--measure);}
+
+/* ── Retiring the per-workspace toolbars the ribbon replaced ─────────────
+   These bars carried exactly the commands the ribbon now carries. Leaving
+   both would give every screen two rows of the same buttons. They stay in
+   the DOM (their ids are read by the modules that update them) — only the
+   duplicated controls are hidden. */
+#pivotViewWrap > .rpt-toolbar{display:none;}
+#calcViewWrap #tfToolbar{display:none;}
+#modelViewWrap .mdl-toolbar .mdl-tool-btn,
+#modelViewWrap .mdl-toolbar .mdl-zoom-group{display:none;}
+#modelViewWrap .mdl-toolbar{min-height:0;padding:0;border-bottom:none;}
+#modelViewWrap .mdl-toolbar .mdl-link-hint{margin:6px 12px;}
+
+/* Report canvas grid, toggled from the ribbon's VIEW group.
+   The grid used to be painted on .rpt-canvas-wrap, the scrolling wrapper,
+   while this off-switch cleared .rpt-canvas — an element with no grid on it —
+   so Grid off changed nothing on screen. It is now drawn on the canvas
+   itself, which is also the element the zoom scales, so the lines stay
+   aligned with the 20px snap at every zoom level instead of sliding under
+   the visuals. The colour comes from the border token, not the old dark-theme
+   rgba, so it is a faint guide in light mode rather than graph paper. */
+.rpt-canvas-wrap{background-image:none;background-color:var(--bg);}
+.rpt-canvas{
+  background-image:
+    linear-gradient(color-mix(in oklab,var(--border) 70%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in oklab,var(--border) 70%,transparent) 1px,transparent 1px);
+  background-size:20px 20px;}
+body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canvas{background-image:none !important;}
+
+/* ── Column quality bar (Data) ──────────────────────────────────────────
+   The reference puts a filled bar under each column header showing the
+   share of rows that are valid. The number was already computed for the
+   header's "N% NULL" text; this draws it. */
+.lm-qbar{display:block;height:3px;border-radius:2px;background:var(--surface2);overflow:hidden;margin-top:3px;}
+.lm-qbar i{display:block;height:100%;background:var(--success);}
+.lm-qbar.warn i{background:var(--warning);}
+.lm-qbar.bad i{background:var(--danger);}
+
+/* ── SQL workbench ──────────────────────────────────────────────────────
+   Three columns: what you can query, what you are querying, and what came
+   back — matching the reference's DATABASE EXPLORER / editor / QUERY
+   INFORMATION arrangement. */
+.lm-sqlgrid{flex:1;display:grid;grid-template-columns:236px minmax(0,1fr) 258px;gap:0;overflow:hidden;min-height:0;}
+@media (max-width:1240px){.lm-sqlgrid{grid-template-columns:210px minmax(0,1fr);} .lm-sqlinfo{display:none;} }
+@media (max-width:900px){.lm-sqlgrid{grid-template-columns:minmax(0,1fr);} .lm-sqlexp{display:none;} }
+.lm-sqlexp,.lm-sqlinfo{background:var(--lm-surface);overflow-y:auto;display:flex;flex-direction:column;min-height:0;}
+.lm-sqlexp{border-right:1px solid var(--border);}
+.lm-sqlinfo{border-left:1px solid var(--border);}
+.lm-sqlmid{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);}
+.lm-sec{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;
+  padding:9px 12px 6px;display:flex;align-items:center;gap:6px;}
+.lm-sec .n{margin-left:auto;font-family:var(--font-mono);font-size:10px;}
+.lm-tree{padding:0 6px 8px;}
+.lm-tree button{display:flex;align-items:center;gap:7px;width:100%;padding:5px 7px;background:transparent;border:none;
+  font-family:inherit;font-size:12.5px;color:var(--text);border-radius:var(--radius);cursor:pointer;text-align:left;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lm-tree button:hover{background:var(--surface2);}
+.lm-tree button.on{background:var(--lm-sidebar-accent);color:var(--accent);font-weight:600;}
+.lm-tree svg{width:13px;height:13px;flex-shrink:0;color:var(--muted);}
+.lm-tree .n{margin-left:auto;font-size:10.5px;color:var(--muted);font-family:var(--font-mono);}
+.lm-tree .cols{padding-left:20px;}
+.lm-tree .cols div{font-size:11.5px;color:var(--muted);padding:2.5px 7px;font-family:var(--font-mono);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lm-hist{padding:0 8px 10px;}
+.lm-hist button{display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--lm-surface);padding:7px 9px;margin-bottom:6px;font-family:inherit;cursor:pointer;}
+.lm-hist button:hover{border-color:var(--accent);}
+.lm-hist .q{font-size:11.5px;font-family:var(--font-mono);color:var(--text);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;display:block;}
+.lm-hist .m{font-size:10.5px;color:var(--muted);margin-top:3px;display:block;}
+.lm-qtabs{display:flex;align-items:center;gap:2px;padding:6px 10px 0;background:var(--lm-surface);
+  border-bottom:1px solid var(--border);flex-shrink:0;}
+.lm-qtab{display:flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid transparent;border-bottom:none;
+  border-radius:var(--radius) var(--radius) 0 0;background:transparent;font-family:inherit;font-size:12px;
+  color:var(--muted);cursor:pointer;}
+.lm-qtab.on{background:var(--bg);border-color:var(--border);color:var(--text);font-weight:600;margin-bottom:-1px;}
+.lm-qtab .x{opacity:.5;font-size:13px;line-height:1;}
+.lm-qtab .x:hover{opacity:1;color:var(--danger);}
+.lm-qtabs .add{margin-left:4px;width:24px;height:24px;border:none;background:transparent;color:var(--muted);
+  border-radius:var(--radius);cursor:pointer;font-size:15px;line-height:1;}
+.lm-qtabs .add:hover{background:var(--surface2);color:var(--text);}
+.lm-qtabs .run{margin-left:auto;margin-bottom:6px;}
+.lm-editorwrap{display:flex;min-height:150px;max-height:44%;border-bottom:1px solid var(--border);background:var(--lm-input);}
+.lm-gutter{flex-shrink:0;padding:9px 8px 9px 12px;text-align:right;font-family:var(--font-mono);font-size:12px;
+  line-height:1.55;color:var(--muted);background:var(--lm-input);user-select:none;border-right:1px solid var(--border);}
+.lm-editorwrap textarea{flex:1;border:none;outline:none;resize:none;background:var(--lm-input);color:var(--text);
+  font-family:var(--font-mono);font-size:12px;line-height:1.55;padding:9px 12px;min-width:0;}
+.lm-resultwrap{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+.lm-resulthead{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--border);
+  background:var(--lm-surface);flex-shrink:0;}
+.lm-resulthead .lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:600;}
+.lm-resulthead .meta{margin-left:auto;font-size:11px;color:var(--muted);font-family:var(--font-mono);}
+.lm-resultgrid{flex:1;overflow:auto;min-height:0;}
+.lm-resultgrid table{width:100%;border-collapse:collapse;font-size:12px;}
+.lm-resultgrid th{position:sticky;top:0;background:var(--lm-surface);border-bottom:1px solid var(--border);
+  padding:6px 10px;text-align:left;font-weight:600;color:var(--muted);font-size:11px;white-space:nowrap;cursor:pointer;z-index:1;}
+.lm-resultgrid th:hover{color:var(--text);background:var(--surface2);}
+.lm-resultgrid td{padding:5px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-family:var(--font-mono);font-size:11.5px;}
+.lm-resultgrid td.num{text-align:right;color:var(--accent);}
+.lm-resultgrid tr:hover td{background:var(--row-hover);}
+.lm-inforow{display:flex;align-items:baseline;gap:10px;padding:3.5px 12px;font-size:11.5px;}
+.lm-inforow .k{color:var(--muted);}
+.lm-inforow .v{margin-left:auto;font-family:var(--font-mono);color:var(--text);text-align:right;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-resultgrid td.num-cell{text-align:right;color:var(--accent);}
+
+/* Button-mode slicer chips. */
+.lm-slicer-btn{padding:4px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--lm-surface);
+  font-family:inherit;font-size:12px;color:var(--text);cursor:pointer;}
+.lm-slicer-btn:hover{border-color:var(--accent);}
+.lm-slicer-btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600;}
+
+/* Transform preview column profile — a ten-bar distribution under each header. */
+.tf-profile{display:flex;align-items:flex-end;gap:1.5px;height:16px;margin-top:4px;}
+.tf-profile i{flex:1;min-width:2px;background:color-mix(in oklab,var(--accent) 55%,transparent);border-radius:1px 1px 0 0;}
+
+/* Ribbon: tighter so the full command set fits one row on a 1600px screen. */
+.lm-rgroup{padding:0 7px;}
+.lm-rgroup>.lbl{margin-right:4px;}
+.lm-rbtn{padding:0 6px;gap:4px;}
+
+/* SQL: the ribbon owns Run / Explain / Save as view, so the copies that sat
+   under the results grid are redundant. Kept in the DOM — sql-query.js binds
+   its listeners to them by id — but out of the way. */
+#qRunBtn,#qExplainBtn,#qSaveViewBtn{display:none;}
+
+/* ── Signed-in identity (user menu) ──────────────────────────────────────
+   The SQL Server login is the account now, so "who am I signed in as" and
+   "whose database permissions am I querying under" are the same answer —
+   except when someone fell back to a local account, which is exactly when
+   it needs saying. */
+.lm-identity{padding:4px 6px 6px;}
+.lm-identity-name{font-size:12.5px;font-weight:600;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lm-identity-src{font-size:11px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:5px;}
+.lm-identity-src .dot{width:6px;height:6px;border-radius:50%;background:var(--success);flex-shrink:0;}
+.lm-identity-src.shared .dot{background:var(--warning);}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Report authoring — right rail (Filters | Visualizations | Fields)
+
+   Three sibling panes rather than one tabbed panel. The reason is not
+   cosmetic: while you drag a field into a well you need to see which filters
+   are narrowing the visual, and a tab strip makes those two facts mutually
+   exclusive. Each pane collapses to a vertical title strip, so the canvas
+   can take the width back when you are not authoring.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.rpt-app { min-width: 0; }
+
+.pbi-rail {
+  display: flex;
+  flex-shrink: 0;
+  background: var(--bg, var(--surface));
+  border-left: 1px solid var(--border);
+  min-height: 0;
+}
+
+.pbi-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+.pbi-pane:first-child { border-left: none; }
+
+.pbi-pane-filters { width: 208px; }
+.pbi-pane-viz     { width: 252px; }
+.pbi-pane-fields  { width: 196px; }
+
+/* Collapsed: the pane becomes a 30px strip with its name written sideways,
+   exactly the affordance the reference uses for the same three panes. */
+.pbi-pane.collapsed { width: 30px; }
+.pbi-pane.collapsed > .pbi-pane-head,
+.pbi-pane.collapsed > .pbi-pane-body { display: none; }
+.pbi-pane-rail { display: none; }
+.pbi-pane.collapsed > .pbi-pane-rail {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12px;
+  cursor: pointer;
+  color: var(--muted);
+  transition: color .15s, background .15s;
+}
+.pbi-pane.collapsed > .pbi-pane-rail:hover { color: var(--accent); background: var(--surface2); }
+.pbi-pane-rail span {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  white-space: nowrap;
+}
+
+.pbi-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 8px 9px 11px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.pbi-pane-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pbi-pane-title svg { width: 13px; height: 13px; flex-shrink: 0; }
+.pbi-pane-actions { display: flex; gap: 2px; flex-shrink: 0; }
+
+.pbi-icon-btn {
+  width: 20px; height: 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: none; border-radius: 4px;
+  color: var(--muted); cursor: pointer; font-size: 12px; line-height: 1;
+  transition: background .12s, color .12s;
+}
+.pbi-icon-btn:hover { background: var(--surface2); color: var(--accent); }
+
+.pbi-pane-body { flex: 1; overflow-y: auto; padding: 10px; min-height: 0; }
+
+.pbi-search {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  margin-bottom: 9px;
+}
+.pbi-search:focus { border-color: var(--accent); }
+
+.pbi-subhead {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 7px;
+}
+
+/* ── Visualizations pane ────────────────────────────────────────────────── */
+
+/* Build / Format / Analytics / Interactions as icons, matching the reference's
+   own four-icon row rather than a word-per-tab strip that would not fit. */
+.pbi-vizmode {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface2);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.pbi-vizmode button {
+  flex: 1; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+  color: var(--muted); cursor: pointer;
+  transition: all .13s;
+}
+.pbi-vizmode button svg { width: 15px; height: 15px; }
+.pbi-vizmode button:hover { color: var(--text); background: var(--pill-hover, var(--surface)); }
+.pbi-vizmode button.active {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 1px 2px var(--overlay, rgba(0,0,0,.08));
+}
+
+.pbi-gallery {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.pbi-gallery .viz-chip { padding: 4px; border-radius: 4px; border-width: 1px; }
+.pbi-gallery .viz-chip.unimplemented { opacity: .42; }
+.pbi-gallery-name {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  min-height: 15px;
+  margin-bottom: 10px;
+}
+
+/* ── Field wells ────────────────────────────────────────────────────────── */
+
+.pbi-well-label {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; font-weight: 600; color: var(--text);
+  margin-bottom: 4px;
+}
+.pbi-well {
+  min-height: 30px;
+  padding: 4px;
+  background: var(--surface2);
+  border: 1px dashed var(--border);
+  border-radius: 5px;
+  margin-bottom: 9px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.pbi-well.over { border-color: var(--accent); border-style: solid; background: var(--pill-hover, var(--surface2)); }
+.pbi-well-empty { font-size: 11px; color: var(--muted); padding: 4px 5px; }
+
+/* A well item is a row, not a pill: it carries a field name, an aggregation,
+   and a menu, and pills wrap those into an unreadable tangle at 250px wide. */
+.pbi-well-item {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: grab;
+}
+.pbi-well-item.dragging { opacity: .4; }
+.pbi-well-item .wi-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbi-well-item .wi-agg { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+.pbi-well-item .wi-menu { cursor: pointer; color: var(--muted); padding: 0 2px; line-height: 1; }
+.pbi-well-item .wi-menu:hover { color: var(--accent); }
+
+/* ── Fields pane tree ───────────────────────────────────────────────────── */
+
+.rpt-fields-tree .pbi-table-node { margin-bottom: 2px; }
+.pbi-table-head {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 5px;
+  font-size: 12px; font-weight: 600; color: var(--text);
+  border-radius: 4px; cursor: pointer; user-select: none;
+}
+.pbi-table-head:hover { background: var(--surface2); }
+/* The table the selected visual reads from — it is sorted to the top, and
+   marked so it is obvious which of a dozen listed tables that is. */
+.pbi-table-head.active { color: var(--accent); }
+.pbi-table-head.active .tn-name::after {
+  content: '•';
+  margin-left: 5px;
+  color: var(--accent);
+}
+.pbi-table-head .tn-caret { width: 9px; font-size: 9px; color: var(--muted); transition: transform .13s; }
+.pbi-table-head.open .tn-caret { transform: rotate(90deg); }
+.pbi-table-head .tn-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbi-table-head .tn-count { font-size: 10px; color: var(--muted); font-weight: 400; }
+
+.pbi-field-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 5px 3px 17px;
+  font-size: 12px; color: var(--text);
+  border-radius: 4px; cursor: grab;
+}
+.pbi-field-row:hover { background: var(--surface2); }
+.pbi-field-row input[type="checkbox"] { margin: 0; cursor: pointer; flex-shrink: 0; }
+.pbi-field-row .fr-icon { font-size: 10px; color: var(--muted); width: 10px; text-align: center; flex-shrink: 0; }
+.pbi-field-row .fr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbi-field-row.checked { color: var(--accent); font-weight: 600; }
+
+/* ── Filters pane ───────────────────────────────────────────────────────── */
+
+.flt-scope { margin-bottom: 12px; }
+/* Title and scope note stack. Side by side they each got about ninety pixels
+   and both wrapped to three lines. */
+.flt-scope-head {
+  font-size: 11px; font-weight: 600; color: var(--text);
+  padding-bottom: 5px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.flt-scope-head .fs-hint {
+  display: block;
+  font-size: 10px; color: var(--muted); font-weight: 400;
+  margin-top: 1px;
+}
+
+/* The two legacy filter bars carry the `hidden` attribute, but their own
+   display:flex outranks the browser default for [hidden]. Everything they
+   did now lives in this pane. */
+.report-filter-bar[hidden], .rpt-page-filter-bar[hidden] { display: none !important; }
+.flt-dropzone {
+  border: 1px dashed var(--border);
+  border-radius: 5px;
+  padding: 7px;
+  font-size: 11px; color: var(--muted); text-align: center;
+  background: var(--surface2);
+}
+.flt-dropzone.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
+
+.flt-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  margin-bottom: 5px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+.flt-card-head {
+  display: flex; align-items: center; gap: 5px;
+  padding: 5px 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.flt-card-head:hover { background: var(--pill-hover, var(--surface)); }
+.flt-card-head .fc-caret { font-size: 9px; color: var(--muted); width: 8px; transition: transform .13s; }
+.flt-card.open .fc-caret { transform: rotate(90deg); }
+.flt-card-head .fc-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flt-card-head .fc-remove { color: var(--muted); cursor: pointer; line-height: 1; padding: 0 2px; }
+.flt-card-head .fc-remove:hover { color: var(--danger); }
+.flt-card-summary {
+  font-size: 10px; color: var(--muted);
+  padding: 0 6px 5px 19px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.flt-card.open .flt-card-summary { display: none; }
+.flt-card-body { display: none; padding: 6px; border-top: 1px solid var(--border); background: var(--surface); }
+.flt-card.open .flt-card-body { display: block; }
+
+.flt-type-select {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 11px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.flt-values { max-height: 168px; overflow-y: auto; }
+.flt-value-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 3px;
+  font-size: 12px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.flt-value-row:hover { background: var(--surface2); }
+.flt-value-row input { margin: 0; cursor: pointer; }
+.flt-value-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flt-adv-row { display: flex; gap: 4px; margin-bottom: 5px; }
+.flt-adv-row select, .flt-adv-row input {
+  flex: 1; min-width: 0;
+  padding: 4px 5px; font-size: 11px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 4px; color: var(--text);
+}
+.flt-adv-join { font-size: 10px; color: var(--muted); margin: 2px 0 5px; display: flex; gap: 10px; }
+
+/* ── Page tab strip ─────────────────────────────────────────────────────── */
+
+.rpt-pagebar {
+  display: flex; align-items: center; gap: 2px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  height: 32px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.rpt-pagebar-nav, .rpt-pagebar-add {
+  width: 22px; height: 22px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: none; border-radius: 4px;
+  color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1;
+}
+.rpt-pagebar-nav:hover, .rpt-pagebar-add:hover { background: var(--surface2); color: var(--accent); }
+.rpt-pagebar-tabs {
+  display: flex; gap: 2px; flex: 1; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.rpt-pagebar-tabs::-webkit-scrollbar { display: none; }
+.rpt-pagebar-meta { font-size: 11px; color: var(--muted); flex-shrink: 0; padding-left: 8px; }
+
+.rpt-page-tab {
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 9px;
+  font-size: 12px; color: var(--muted);
+  border: 1px solid transparent; border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer; white-space: nowrap;
+  transition: all .13s;
+}
+.rpt-page-tab:hover { background: var(--surface2); color: var(--text); }
+.rpt-page-tab.active {
+  color: var(--accent); font-weight: 600;
+  background: var(--surface2);
+  border-bottom-color: var(--accent);
+}
+.rpt-page-tab.hidden-page { opacity: .55; font-style: italic; }
+.rpt-page-tab .pt-menu { color: var(--muted); font-size: 11px; line-height: 1; }
+.rpt-page-tab .pt-menu:hover { color: var(--accent); }
+
+/* Preview mode is for reading, so the authoring rail goes away entirely. */
+.rpt-preview-mode .pbi-rail { display: none; }
+.rpt-preview-mode .rpt-pagebar-add { display: none; }
+
+@media (max-width: 1200px) {
+  .pbi-pane-filters { width: 178px; }
+  .pbi-pane-viz     { width: 226px; }
+  .pbi-pane-fields  { width: 168px; }
+}
+/* Below drawer width the rail is not deleted — it becomes the off-canvas
+   drawer wired up in shell.js, opened from the toggle button that appears
+   beside the canvas. Hiding it outright would leave no way to author a
+   report at all on a narrow screen. */
+
+/* ── Canvas zoom control (page bar, bottom right) ───────────────────────── */
+
+.lm-zoombar {
+  display: flex; align-items: center; gap: 4px;
+  flex-shrink: 0; padding-left: 10px; margin-left: 6px;
+  border-left: 1px solid var(--border);
+}
+.lm-zoom-btn {
+  width: 20px; height: 20px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+  color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1;
+}
+.lm-zoom-btn:hover { background: var(--surface2); color: var(--accent); border-color: var(--border); }
+.lm-zoom-slider {
+  width: 92px; height: 4px; cursor: pointer; accent-color: var(--accent);
+}
+.lm-zoom-value, .lm-zoom-mode {
+  min-width: 46px; height: 20px; padding: 0 6px;
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+  color: var(--muted); cursor: pointer; font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.lm-zoom-mode { color: var(--accent); font-weight: 600; min-width: 0; }
+.lm-zoom-value:hover, .lm-zoom-mode:hover { background: var(--surface2); color: var(--accent); border-color: var(--border); }
+
+.lm-zoom-menu .rpt-context-item { white-space: pre; font-variant-numeric: tabular-nums; }
+.lm-zoom-menu .rpt-context-item.checked { color: var(--accent); font-weight: 600; }
+
+/* ── Aggregation picker ─────────────────────────────────────────────────── */
+
+/* The badge that prints the aggregation is the control that changes it. It
+   was previously buried three steps into a ⋮ menu, behind a caption, in 20px
+   rows — the thing you look at to read the aggregation is the obvious thing
+   to click to change it. */
+.pbi-well-item .wi-agg {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 4px;
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+  font-size: 10px; font-weight: 600; letter-spacing: .3px; text-transform: uppercase;
+  color: var(--muted); font-family: inherit;
+}
+.pbi-well-item .wi-agg.editable { cursor: pointer; }
+.pbi-well-item .wi-agg.editable:hover {
+  background: var(--surface2); border-color: var(--border); color: var(--accent);
+}
+.pbi-well-item .wi-agg[disabled] { cursor: default; opacity: .8; }
+.wi-agg-caret { font-size: 8px; line-height: 1; }
+
+.lm-agg-menu { min-width: 172px; padding: 4px 0; }
+.lm-agg-menu-head {
+  font-size: 10px; color: var(--muted);
+  padding: 4px 12px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Deliberately taller rows than the generic context menu. This is a
+   frequently-used control that was hard to hit. */
+.lm-agg-menu .lm-agg-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+.lm-agg-menu .lm-agg-item .agg-tick { width: 10px; color: var(--accent); font-size: 11px; }
+.lm-agg-menu .lm-agg-item.checked { color: var(--accent); font-weight: 600; }
+
+/* The well is the click target now that the + is gone. */
+.pbi-well { cursor: pointer; }
+.pbi-well-item { cursor: grab; }
+
+/* Carries the scaled size as real layout so the wrapper's scrollbars match
+   what is actually on screen — see the comment on the element in index.html. */
+.rpt-canvas-sizer { position: relative; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DAX formula editor
+
+   A suggestion popup over a plain textarea. No editor library and no build
+   step, because this app has neither and one popup is not worth acquiring
+   either.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.dax-editor { position: relative; }
+
+.dax-input {
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  tab-size: 2;
+}
+.dax-input:focus { border-color: var(--accent); }
+
+/* ── Suggestions ────────────────────────────────────────────────────────── */
+
+.dax-suggest {
+  position: absolute;
+  left: 6px; right: 6px;
+  top: calc(100% - 2px);
+  z-index: 120;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 6px;
+  box-shadow: 0 10px 28px var(--overlay, rgba(0,0,0,.18));
+  padding: 3px;
+}
+
+.dax-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dax-item:hover { background: var(--surface2); }
+.dax-item.active { background: color-mix(in oklab, var(--accent) 15%, transparent); }
+
+.dax-kind {
+  width: 16px; flex-shrink: 0; text-align: center;
+  font-size: 11px; font-weight: 700;
+}
+.dax-kind-function { color: var(--accent); }
+.dax-kind-column   { color: var(--info, var(--muted)); }
+.dax-kind-measure  { color: var(--success, var(--accent)); }
+.dax-kind-table    { color: var(--warning, var(--muted)); }
+
+.dax-item .dax-label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  flex-shrink: 0;
+}
+.dax-item.active .dax-label { font-weight: 600; }
+.dax-item .dax-detail {
+  margin-left: auto;
+  font-size: 11px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis;
+  max-width: 55%;
+}
+
+/* The description of whatever is highlighted, pinned under the list. */
+.dax-desc {
+  position: sticky; bottom: 0;
+  margin: 3px -3px -3px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 11.5px; line-height: 1.5; color: var(--muted);
+  white-space: normal;
+}
+.dax-desc strong {
+  color: var(--text);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+/* ── Parameter hint ─────────────────────────────────────────────────────── */
+
+.dax-hint {
+  margin-top: 5px;
+  padding: 6px 9px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--muted);
+  line-height: 1.5;
+}
+.dax-hint b { color: var(--accent); font-weight: 700; }
+.dax-hint-fn { color: var(--text); font-weight: 600; }
+.dax-hint-desc {
+  display: block;
+  margin-top: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* ── Live validity ──────────────────────────────────────────────────────── */
+
+.dax-status {
+  min-height: 15px;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.dax-status.ok  { color: var(--success, var(--muted)); }
+.dax-status.bad { color: var(--danger); }
+
+/* ── Corrections and rewrites ───────────────────────────────────────────── */
+
+.dax-fixes { margin-top: 6px; }
+.dax-fixes-head {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
+  color: var(--muted); margin-bottom: 4px;
+}
+.dax-fix {
+  display: block; width: 100%; text-align: left;
+  padding: 6px 9px; margin-bottom: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer; font-family: inherit;
+  transition: border-color .12s, background .12s;
+}
+.dax-fix:hover:not([disabled]) { border-color: var(--accent); background: var(--surface); }
+.dax-fix[disabled] { cursor: default; opacity: .8; }
+/* A rewrite that changes the ANSWER, not just the spelling — SUM×SUM to
+   SUMX is the case this exists for, and it should not read like a tidy-up. */
+.dax-fix.important { border-color: color-mix(in oklab, var(--warning) 55%, transparent); }
+.dax-fix-label {
+  display: block;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px; color: var(--text);
+}
+.dax-fix-why {
+  display: block; margin-top: 2px;
+  font-size: 10.5px; line-height: 1.45; color: var(--muted);
+}
+
+/* ── Calculated column preview ──────────────────────────────────────────── */
+
+.dax-preview {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  font-size: 11px;
+}
+.dax-preview-head {
+  padding: 4px 8px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
+}
+.dax-preview table { width: 100%; border-collapse: collapse; }
+.dax-preview td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px;
+}
+.dax-preview td:last-child { color: var(--accent); font-weight: 600; text-align: right; }
+.dax-preview tr:last-child td { border-bottom: none; }
+.dax-preview .dax-preview-bad { padding: 6px 8px; color: var(--danger); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Top bar: never wrap.
+   The legacy `header { flex-wrap: wrap; height: auto }` rule in index.html
+   matches this <header> too, while .lm-topbar pins it to 48px. Once the
+   breadcrumb, undo/redo, search and right-hand actions were wider than the
+   window, the right-hand group wrapped onto a second line that the fixed
+   height then hid behind the page header: Publish, the table picker and the
+   draft status disappeared, leaving only the bell and avatar poking out.
+   The search box gives way first, then the breadcrumb truncates.
+   ══════════════════════════════════════════════════════════════════════════ */
+header.lm-topbar{flex-wrap:nowrap;height:48px;min-height:48px;padding:0 12px;row-gap:0;}
+header.lm-topbar .lm-crumb{flex:0 1 auto;min-width:0;overflow:hidden;}
+header.lm-topbar .lm-doc-actions{flex-shrink:0;}
+header.lm-topbar .lm-search{flex:1 30 220px;min-width:32px;overflow:hidden;white-space:nowrap;}
+header.lm-topbar .lm-crumb .c-cur{min-width:60px;}
+header.lm-topbar #tableSelect{max-width:150px !important;}
+header.lm-topbar .lm-topbar-right{min-width:0;}
+@media (max-width:1700px){
+  header.lm-topbar .lm-refreshed #lmRefreshedLabel{display:none;}
+  header.lm-topbar .lm-search .kbd{display:none;}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Report canvas — presentation.
+   Visuals read as cards on a page, not as windows: a quiet title row instead
+   of a grey title bar, one hairline border and a soft shadow, and content
+   that fills the card. Scoped to .rpt-visual so the Dashboard tiles and the
+   Pivot Builder, which share the KPI and table renderers, are untouched.
+   ══════════════════════════════════════════════════════════════════════════ */
+.rpt-visual{border-color:var(--border);border-radius:6px;
+  box-shadow:0 1px 2px oklch(25% .02 265/.06),0 1px 3px oklch(25% .02 265/.05);}
+html[data-theme="dark"] .rpt-visual{box-shadow:0 1px 3px oklch(0 0 0/.35);}
+.rpt-visual-head{background:transparent;border-bottom:none;padding:12px 14px 2px;}
+.rpt-visual-title{font-size:13px;font-weight:600;color:var(--text);letter-spacing:-.05px;}
+.rpt-visual-menu-btn{opacity:0;transition:opacity .12s ease;}
+.rpt-visual:hover .rpt-visual-menu-btn,.rpt-visual.selected .rpt-visual-menu-btn{opacity:1;}
+.rpt-visual-body{padding:6px 14px 12px;}
+.rpt-resize-handle{opacity:0;}
+.rpt-visual:hover .rpt-resize-handle,.rpt-visual.selected .rpt-resize-handle{opacity:1;}
+
+/* Card: the title row is the label, so the body is just the number. */
+.rpt-visual[data-type="card"] .rpt-visual-head{padding-bottom:0;}
+.rpt-visual[data-type="card"] .rpt-visual-title{font-size:12px;font-weight:500;color:var(--muted);}
+.rpt-visual[data-type="card"] .rpt-visual-body{display:flex;align-items:center;overflow:hidden;padding-top:0;}
+.rpt-visual[data-type="card"] .kpi-wrap{padding:0;justify-content:flex-start;width:100%;}
+.rpt-visual[data-type="card"] .kpi-card{background:none;border:none;border-radius:0;padding:0;min-width:0;text-align:left;}
+.rpt-visual[data-type="card"] .kpi-value{color:var(--text) !important;font-size:32px;font-weight:600;letter-spacing:-.6px;line-height:1.1;}
+.rpt-visual[data-type="card"] .kpi-label{display:none;}
+
+/* Table: light header, hairline rows, sans-serif tabular figures. */
+.rpt-visual .dash-tile-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.rpt-visual .dash-tile-table th{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;text-align:left;
+  padding:8px 10px;border:none;border-bottom:1px solid var(--border-strong);}
+.rpt-visual .dash-tile-table th:not(:first-child){text-align:right;}
+.rpt-visual .dash-tile-table td{padding:8px 10px;font-size:12.5px;border:none;border-bottom:1px solid var(--border);}
+.rpt-visual .dash-tile-table td.row-key{background:none;font-weight:500;color:var(--text);}
+.rpt-visual .dash-tile-table td.num-cell{font-family:var(--font-sans);font-variant-numeric:tabular-nums;color:var(--text);}
+.rpt-visual .dash-tile-table tbody tr:hover td{background:var(--row-hover);}
+.rpt-visual .dash-tile-table tfoot td{font-weight:700;color:var(--text);border-bottom:none;
+  border-top:1px solid var(--border-strong);}
+.rpt-visual .dash-tile-table tfoot td.row-key{font-weight:700;}
+.rpt-visual .dash-tile-table tfoot td{background:none;}
+
+/* Charts fill the card; the engine is told the card's height. */
+.rpt-visual .bk-host{overflow:hidden;}
+
+/* View mode is for reading: no layout grid behind the page, and no
+   authoring ribbon (Insert / Data / Align have nothing to act on there).
+   Edit / View in the page header stays, so the way back is always visible. */
+.rpt-preview-mode .rpt-canvas-wrap{background-image:none;}
+#pivotViewWrap.rpt-preview-mode > .lm-ribbon{display:none;}
+.rpt-preview-mode .rpt-visual-head{cursor:default;}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Explore — interactive pieces: filter chips, aggregation switch, the ask
+   box with its suggestions, and click affordances on rows, bars and KPIs.
+   ══════════════════════════════════════════════════════════════════════════ */
+.lm-xfilters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.lm-xchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 9px;font-size:12px;
+  background:color-mix(in oklab,var(--accent) 9%,var(--lm-surface));border:1px solid color-mix(in oklab,var(--accent) 30%,var(--border));
+  border-radius:var(--radius);color:var(--text);}
+.lm-xchip b{font-weight:600;color:var(--muted);font-size:11px;}
+.lm-xchip button{border:none;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px;border-radius:2px;}
+.lm-xchip button:hover{color:var(--text);background:var(--surface2);}
+.lm-xclear{border:none;background:none;color:var(--accent);font-size:12px;cursor:pointer;padding:0 6px;font-family:inherit;}
+.lm-xclear:hover{text-decoration:underline;}
+.lm-xhint{font-size:11px;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0;}
+.lm-xagg{display:flex;gap:2px;margin:6px 0 4px;padding:2px;background:var(--surface2);border-radius:var(--radius);}
+.lm-picker .lm-xagg button{flex:1;justify-content:center;padding:4px 0;font-size:11.5px;margin:0;border-radius:2px;min-height:0;height:24px;}
+.lm-picker .lm-xagg button.on{background:var(--lm-surface);box-shadow:0 1px 2px oklch(25% .02 265/.12);}
+.lm-xask{display:flex;gap:6px;margin-top:6px;}
+.lm-xask input{flex:1;min-width:0;height:30px;padding:0 9px;background:var(--lm-surface);border:1px solid var(--border);
+  border-radius:var(--radius);color:var(--text);font-size:12.5px;font-family:inherit;outline:none;}
+.lm-xask input:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in oklab,var(--accent) 22%,transparent);}
+.lm-xask .lm-btn{height:30px;}
+.lm-xsuggest{display:flex;flex-direction:column;gap:4px;margin-top:8px;}
+.lm-xsuggest button{text-align:left;border:1px dashed var(--border);background:var(--lm-surface);color:var(--muted);
+  font-size:11.5px;padding:5px 8px;border-radius:var(--radius);cursor:pointer;font-family:inherit;line-height:1.35;}
+.lm-xsuggest button:hover{color:var(--text);border-color:var(--accent);border-style:solid;}
+.lm-dims span.info{font-family:var(--font-sans);}
+.lm-dims span.info b{font-weight:600;color:var(--muted);margin-right:3px;}
+.lm-dims span.act{cursor:pointer;}
+.lm-dims span.act:hover,.lm-dims span.act.on{border-color:var(--accent);color:var(--accent);}
+#exploreContrib .lm-contrib[data-member]{cursor:pointer;transition:background .12s ease;}
+#exploreContrib .lm-contrib[data-member]:hover{background:var(--row-hover);}
+#exploreContrib .lm-contrib.on{background:color-mix(in oklab,var(--accent) 9%,transparent);box-shadow:inset 3px 0 0 var(--accent);}
+.lm-xbar{flex:0 0 38%;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;}
+.lm-xbar i{display:block;height:100%;background:var(--chart-1);}
+.lm-kpi-click{cursor:pointer;transition:border-color .12s ease;}
+.lm-kpi-click:hover{border-color:var(--accent);}
+.lm-kpi .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+
+/* While a PDF is being captured: everything at rest, no editing chrome. */
+.lm-exporting *,.lm-exporting *::before,.lm-exporting *::after{animation:none !important;transition:none !important;}
+.lm-exporting .rpt-canvas{background-image:none !important;}
+.lm-exporting .rpt-visual{box-shadow:none !important;}
+.lm-exporting .rpt-visual-menu-btn,.lm-exporting .rpt-resize-handle,.lm-exporting .lm-xhint,
+.lm-exporting .lm-xclear,.lm-exporting .lm-xchip button{visibility:hidden !important;}

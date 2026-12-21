@@ -1,0 +1,118 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Lumen BI design tokens — the single source of truth.
+
+   Linked by BOTH index.html and login.html. They used to carry separate
+   palettes, which is how the app ended up light and the sign-in page dark;
+   sharing one file is what stops that happening again. Nothing but tokens
+   belongs in here.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Lumen BI design tokens ────────────────────────────────────────────
+     Read directly off the running reference app's computed stylesheet
+     (getComputedStyle over its :root rules) rather than sampled from a
+     screenshot, so these are the reference's own values, in its own
+     oklch() notation, with no gamut-conversion drift.
+
+     The reference ships LIGHT by default. Earlier phases of this app were
+     built dark, which is why nothing here matched the design however many
+     components were "done". The dark set is preserved verbatim below
+     under [data-theme="dark"] — nothing is lost, it is now a choice. */
+
+  /* ── Light-mode neutrals ────────────────────────────────────────────────
+     Retuned 2026-09-03 to Bklit's (bklit.com) light surface, read off its
+     running stylesheet: background #f5f5f5, card #ffffff, border #e4e4e4,
+     muted #eaeaea. The previous set was a COOL near-white — oklch chroma .003
+     at hue 265, a faint blue — which is why the app read as "white" and the
+     reference reads as paper. The change is the chroma, not the lightness:
+     dropping to 0 is what makes it a true neutral grey.
+
+     Only the neutrals moved. Text, accent and the chart palette are
+     untouched, so nothing that was tuned against them shifts. */
+  --lm-background:oklch(96.5% 0 0);          /* #f5f5f5 */
+  --lm-foreground:oklch(25.5% .02 265);
+  --lm-surface:oklch(100% 0 0);              /* #ffffff — cards stay white,
+                                                which is what gives them lift
+                                                against the grey page */
+  --lm-surface-raised:oklch(100% 0 0);
+  --lm-surface-sunken:oklch(93.5% 0 0);      /* #eaeaea */
+  --lm-border:oklch(91.2% 0 0);              /* #e4e4e4 */
+  --lm-border-strong:oklch(85.4% 0 0);       /* #d4d4d4 */
+  --lm-primary:oklch(51.2% .226 277);
+  --lm-primary-foreground:oklch(99% .002 265);
+  --lm-primary-glow:oklch(63% .19 300);
+  --lm-accent:oklch(68% .145 62);
+  --lm-accent-foreground:oklch(99% .002 265);
+  --lm-brand-cyan:oklch(70% .13 210);
+  --lm-secondary:oklch(94.8% 0 0);
+  --lm-secondary-foreground:oklch(30% .02 265);
+  --lm-muted:oklch(93.5% 0 0);
+  --lm-muted-foreground:oklch(53.5% 0 0);    /* #757575 */
+  --lm-subtle-foreground:oklch(63% 0 0);
+  --lm-popover:oklch(100% 0 0);
+  --lm-input:oklch(100% 0 0);
+  --lm-ring:oklch(56% .19 277);
+  --lm-destructive:oklch(58% .2 25);
+  --lm-success:oklch(58% .14 155);
+  --lm-warning:oklch(68% .14 72);
+  --lm-info:oklch(65% .15 233);
+  --lm-sidebar:oklch(98.8% 0 0);
+  --lm-sidebar-foreground:oklch(30% .02 265);
+  --lm-sidebar-accent:oklch(94.1% .008 277);
+  --lm-sidebar-accent-foreground:oklch(25% .02 265);
+  --shadow-pop:0 10px 28px -12px oklch(25% .02 265/.25);
+  --shadow-float:0 24px 60px -24px oklch(25% .02 265/.32);
+  --gradient-brand:linear-gradient(135deg, var(--lm-primary), var(--lm-primary-glow) 55%, var(--lm-brand-cyan));
+  --gradient-sidebar:linear-gradient(180deg, var(--lm-primary), var(--lm-brand-cyan));
+
+  /* ── Application aliases ────────────────────────────────────────────────
+     The ~4,000 existing rules in this file address colour through these
+     seven names. Pointing them at the Lumen tokens re-themes every
+     workspace at once instead of rewriting each rule. Note --muted here is
+     a TEXT colour (this app's meaning) and maps to --lm-muted-foreground,
+     not to the reference's --muted, which is a surface. */
+  --bg:var(--lm-background);
+  --surface:var(--lm-surface);
+  --surface2:var(--lm-surface-sunken);
+  --border:var(--lm-border);
+  --border-strong:var(--lm-border-strong);
+  --sidebar:var(--lm-sidebar); --sidebar-border:var(--lm-border);
+  --accent:var(--lm-primary); --accent-fg:var(--lm-primary-foreground);
+  --accent2:var(--lm-brand-cyan);
+  --text:var(--lm-foreground); --muted:var(--lm-muted-foreground);
+  --subtle:var(--lm-subtle-foreground);
+  /* amber — measures / calculations / DAX ONLY, never a general accent */
+  --measure:var(--lm-accent); --measure-fg:oklch(28% .05 62);
+  --success:var(--lm-success); --warning:var(--lm-warning); --danger:var(--lm-destructive);
+  --row-hover:oklch(95.6% 0 0); --pill-bg:var(--lm-secondary); --pill-hover:oklch(91.2% 0 0);
+  --overlay:oklch(25% .02 265/.34);
+  --chart-1:oklch(55% .21 277); --chart-2:oklch(66% .13 205); --chart-3:oklch(72% .14 62);
+  --chart-4:oklch(58% .17 320); --chart-5:oklch(63% .14 155); --chart-6:oklch(60% .19 22);
+  --font-display:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
+  --font-sans:'Inter Tight','DM Sans',ui-sans-serif,system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,'SFMono-Regular',monospace;
+  --radius:4px; --radius-card:4px; --radius-btn:3px; --radius-pill:3px;
+}
+
+/* The pre-correction dark palette, kept intact and reachable. */
+html[data-theme="dark"] {
+  --bg:oklch(0.145 0.008 255); --surface:oklch(0.205 0.009 255); --surface2:oklch(0.238 0.01 255);
+  --border:oklch(0.278 0.01 255); --border-strong:oklch(0.33 0.012 255);
+  --sidebar:oklch(0.185 0.009 255); --sidebar-border:oklch(0.278 0.01 255);
+  --accent:oklch(0.66 0.145 254); --accent-fg:oklch(0.15 0.02 254); --accent2:oklch(0.7 0.11 235);
+  --text:oklch(0.955 0.004 250); --muted:oklch(0.7 0.011 253); --subtle:oklch(0.62 0.012 253);
+  --measure:oklch(0.78 0.13 72); --measure-fg:oklch(0.22 0.03 72);
+  --success:oklch(0.72 0.14 155); --warning:oklch(0.79 0.14 82); --danger:oklch(0.63 0.19 25);
+  --row-hover:oklch(0.225 0.01 255); --pill-bg:oklch(0.238 0.01 255); --pill-hover:oklch(0.278 0.01 255);
+  --overlay:oklch(0.08 0.01 255/.62);
+  --chart-1:oklch(0.68 0.14 254); --chart-2:oklch(0.75 0.13 190); --chart-3:oklch(0.78 0.13 72);
+  --chart-4:oklch(0.66 0.14 305); --chart-5:oklch(0.72 0.14 150); --chart-6:oklch(0.68 0.15 20);
+  --shadow-pop:0 10px 28px -12px oklch(0 0 0/.55);
+  --shadow-float:0 24px 60px -24px oklch(0 0 0/.6);
+  --lm-surface:oklch(0.205 0.009 255); --lm-surface-sunken:oklch(0.178 0.009 255);
+  --lm-sidebar:oklch(0.185 0.009 255); --lm-sidebar-accent:oklch(0.26 0.03 277);
+  --lm-sidebar-accent-foreground:oklch(0.96 0.004 250);
+  --lm-muted-foreground:oklch(0.7 0.011 253); --lm-border:oklch(0.278 0.01 255);
+  --lm-primary:oklch(0.66 0.145 254); --lm-foreground:oklch(0.955 0.004 250);
+  --lm-input:oklch(0.238 0.01 255); --lm-secondary:oklch(0.238 0.01 255);
+}

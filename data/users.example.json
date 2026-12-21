@@ -1,0 +1,7 @@
+[
+  {
+    "username": "alice",
+    "passwordHash": "$2a$10$examplehashgeneratedbybcryptjs........................",
+    "role": "admin"
+  }
+]

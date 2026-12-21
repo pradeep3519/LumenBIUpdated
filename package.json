@@ -1,0 +1,56 @@
+{
+  "name": "pivot-reporter",
+  "version": "2.0.0",
+  "description": "Internal BI / pivot reporting tool with calculations, charts, dashboards and a report builder",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:sample": "node server-sample-data.js",
+    "diagnose": "node diagnose.js",
+    "testdb": "node test-db.js",
+    "adduser": "node scripts/add-user.js",
+    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:charts",
+    "test:matrix": "node scripts/test-matrix-visual.js",
+    "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
+    "test:permissions": "node scripts/test-table-permissions.js",
+    "test:governance": "node scripts/test-governance.js && node scripts/test-governance-ui.js",
+    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax",
+    "e2e:matrix": "node scripts/e2e-matrix.js",
+    "e2e:aggregate": "node scripts/e2e-aggregate.js",
+    "spike": "node --expose-gc scripts/volume-spike.js",
+    "e2e:lumen": "node scripts/e2e-lumen.js",
+    "test:auth": "node scripts/test-auth-modes.js",
+    "e2e:rail": "node scripts/e2e-report-rail.js",
+    "e2e:model": "node scripts/e2e-model-relationships.js",
+    "test:dax": "node scripts/test-dax.js && node scripts/test-dax-lineage.js",
+    "e2e:dax": "node scripts/e2e-dax.js && node scripts/e2e-dax-editor.js && node scripts/e2e-dax-columns.js",
+    "test:sample-tables": "node scripts/test-sample-tables.js",
+    "test:charts": "node scripts/test-bkcharts.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "mssql": "^12.7.0",
+    "multer": "^2.2.0",
+    "papaparse": "^5.4.1"
+  },
+  "devDependencies": {
+    "chart.js": "4.4.0",
+    "html2canvas": "1.4.1",
+    "jsdom": "^24.0.0",
+    "jspdf": "2.5.1",
+    "jspdf-autotable": "3.8.2",
+    "playwright": "^1.49.0",
+    "xlsx": "0.18.5"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "allowScripts": {
+    "core-js@3.50.0": true
+  }
+}

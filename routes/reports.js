@@ -1,0 +1,219 @@
+/* ===========================================================================
+   routes/reports.js — saved reports, scoped to a workspace.
+
+   Replaces the old flat "/api/workspaces" report list (which was named
+   before real workspaces existed, and confusingly returned reports).
+
+   The draft/publish split is the point of this file:
+
+     data          — the author's working copy. Saving changes only this.
+     publishedData — the frozen copy everyone else opens.
+
+   That is what stops one person's edits from disturbing everyone else's
+   view. A viewer always reads publishedData; the author works on data and
+   chooses when the two converge.
+   =========================================================================== */
+
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const { env } = require('../config/env');
+const ws = require('../services/workspaces');
+
+const router = express.Router();
+const FILE = env.reportsFile || path.join(__dirname, '..', 'data', 'reports.json');
+
+function load() {
+  if (!fs.existsSync(FILE)) return { reports: {} };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    return { reports: parsed.reports || {} };
+  } catch (e) {
+    console.error(`[reports] Could not parse ${FILE}: ${e.message}`);
+    return { reports: {} };
+  }
+}
+
+function save(store) {
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
+}
+
+const me = req => (req.session && req.session.user) || null;
+
+// Summary shape for list views — deliberately excludes the report body,
+// which can be large, so opening the picker stays fast no matter how much
+// has been saved.
+function summarise(r, user) {
+  return {
+    id: r.id,
+    workspaceId: r.workspaceId,
+    name: r.name,
+    ownerId: r.ownerId,
+    savedAt: r.savedAt,
+    publishedAt: r.publishedAt || null,
+    publishedBy: r.publishedBy || null,
+    hasUnpublishedChanges: !!r.publishedAt && r.savedAt > r.publishedAt,
+    canEdit: ws.canEditReport(r, user),
+    isOwner: ws.isOwner(r, user),
+  };
+}
+
+/* ── List ───────────────────────────────────────────────────────────────── */
+
+router.get('/api/reports', (req, res) => {
+  const user = me(req);
+  const { workspaceId } = req.query;
+  const list = Object.values(load().reports)
+    .filter(r => (workspaceId ? r.workspaceId === workspaceId : true))
+    .filter(r => ws.canViewReport(r, user))
+    .map(r => summarise(r, user))
+    .sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+  res.json({ reports: list });
+});
+
+/* ── Read ───────────────────────────────────────────────────────────────── */
+
+// ?draft=1 asks for the author's working copy. Anyone who can't edit gets
+// the published copy regardless of what they asked for — the parameter is a
+// preference, never a way around the permission.
+router.get('/api/reports/:id', (req, res) => {
+  const user = me(req);
+  const report = load().reports[req.params.id];
+  if (!report) return res.status(404).json({ error: 'No report with that id — it may have been deleted.' });
+  if (!ws.canViewReport(report, user)) {
+    return res.status(403).json({ error: 'You do not have access to this report.' });
+  }
+  const wantsDraft = req.query.draft === '1' && ws.canEditReport(report, user);
+  const body = wantsDraft ? report.data : (report.publishedData || report.data);
+  res.json({
+    ...summarise(report, user),
+    data: body,
+    servingDraft: wantsDraft,
+  });
+});
+
+/* ── Create ─────────────────────────────────────────────────────────────── */
+
+router.post('/api/reports', (req, res) => {
+  const user = me(req);
+  const { name, data, workspaceId } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'Give the report a name.' });
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Nothing to save — data is missing.' });
+  if (!workspaceId) return res.status(400).json({ error: 'Pick a workspace to save into.' });
+  if (!ws.canAuthorIn(workspaceId, user)) {
+    return res.status(403).json({ error: 'You need contributor access to this workspace to create reports in it.' });
+  }
+  const store = load();
+  const id = 'r' + Date.now() + Math.random().toString(36).slice(2, 6);
+  store.reports[id] = {
+    id, workspaceId,
+    name: String(name).trim(),
+    ownerId: user.username,
+    data,
+    publishedData: null, publishedAt: null, publishedBy: null,
+    savedAt: new Date().toISOString(),
+    savedBy: user.username,
+  };
+  save(store);
+  res.json(summarise(store.reports[id], user));
+});
+
+/* ── Update (saves the DRAFT only) ──────────────────────────────────────── */
+
+router.put('/api/reports/:id', (req, res) => {
+  const user = me(req);
+  const store = load();
+  const existing = store.reports[req.params.id];
+  if (!existing) return res.status(404).json({ error: 'No report with that id — it may have been deleted.' });
+  if (!ws.canEditReport(existing, user)) {
+    return res.status(403).json({ error: 'You do not have permission to change this report.' });
+  }
+  const { name, data } = req.body || {};
+  if (typeof name === 'string' && name.trim()) existing.name = name.trim();
+  if (data && typeof data === 'object') existing.data = data;
+  existing.savedAt = new Date().toISOString();
+  existing.savedBy = user.username;
+  save(store);
+  res.json(summarise(existing, user));
+});
+
+/* ── Publish / Unpublish ────────────────────────────────────────────────── */
+
+// Publishing deep-copies the draft. Storing a reference instead would mean
+// the next draft edit silently mutated what viewers see, which is exactly
+// the failure this whole mechanism exists to prevent.
+router.post('/api/reports/:id/publish', (req, res) => {
+  const user = me(req);
+  const store = load();
+  const report = store.reports[req.params.id];
+  if (!report) return res.status(404).json({ error: 'No report with that id.' });
+  if (!ws.canPublishReport(report, user)) {
+    return res.status(403).json({ error: 'You do not have permission to publish this report.' });
+  }
+  report.publishedData = JSON.parse(JSON.stringify(report.data));
+  report.publishedAt = new Date().toISOString();
+  report.publishedBy = user.username;
+  save(store);
+  res.json(summarise(report, user));
+});
+
+router.post('/api/reports/:id/unpublish', (req, res) => {
+  const user = me(req);
+  const store = load();
+  const report = store.reports[req.params.id];
+  if (!report) return res.status(404).json({ error: 'No report with that id.' });
+  if (!ws.canPublishReport(report, user)) {
+    return res.status(403).json({ error: 'You do not have permission to unpublish this report.' });
+  }
+  report.publishedData = null;
+  report.publishedAt = null;
+  report.publishedBy = null;
+  save(store);
+  res.json(summarise(report, user));
+});
+
+/* ── Delete ─────────────────────────────────────────────────────────────── */
+
+router.delete('/api/reports/:id', (req, res) => {
+  const user = me(req);
+  const store = load();
+  const existing = store.reports[req.params.id];
+  if (!existing) return res.status(404).json({ error: 'No report with that id.' });
+  if (!ws.canDeleteReport(existing, user)) {
+    return res.status(403).json({ error: 'You do not have permission to delete this report.' });
+  }
+  delete store.reports[req.params.id];
+  save(store);
+  res.json({ ok: true });
+});
+
+/* ── Migration ──────────────────────────────────────────────────────────── */
+
+// Reports saved before workspaces existed have no workspaceId and would be
+// invisible to every permission check. Adopt them into the default
+// workspace rather than leaving them stranded.
+function migrateLegacyReports(defaultWorkspaceId) {
+  const store = load();
+  let moved = 0;
+  Object.values(store.reports).forEach(r => {
+    if (!r.workspaceId) {
+      r.workspaceId = defaultWorkspaceId;
+      r.ownerId = r.ownerId || r.savedBy || 'system';
+      // Pre-workspace reports were already visible to everyone, so publish
+      // them — silently hiding work that used to be shared would be a
+      // regression dressed up as a security improvement.
+      if (!r.publishedAt) {
+        r.publishedData = JSON.parse(JSON.stringify(r.data || {}));
+        r.publishedAt = r.savedAt || new Date().toISOString();
+        r.publishedBy = r.ownerId;
+      }
+      moved++;
+    }
+  });
+  if (moved) save(store);
+  return moved;
+}
+
+module.exports = router;
+module.exports.migrateLegacyReports = migrateLegacyReports;

@@ -1,0 +1,411 @@
+// ── Lumen shell ───────────────────────────────────────────────────────────
+// Owns the three chrome surfaces that surround every workspace: the sidebar,
+// the top bar and the status bar. It also owns routing, because two of the
+// seven destinations (Home, Explore) are new surfaces that the original
+// view-switch listener in calculations.js knows nothing about.
+//
+// Integration rule followed throughout: the legacy .view-tab buttons stay in
+// the DOM (hidden by css/lumen.css) and this module CLICKS them rather than
+// reimplementing what they do. Every render/teardown side effect that listener
+// performs — initReportCanvas, renderModel, renderDataView, renderTransform… —
+// therefore still happens, unchanged, and there is exactly one place that
+// decides what a workspace does when it opens.
+
+const LM_ICON = {
+  home: '<path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+  explore: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  report: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  model: '<circle cx="6" cy="7" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.6 8.6 10.6 15.6M15.4 8.6 13.4 15.6M9 7h6"/>',
+  data: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/>',
+  transform: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="17" x2="13" y2="17"/>',
+  sql: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  layout: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+};
+
+// `legacy` is the data-view value of the hidden .view-tab this destination
+// drives. Home and Explore have none — they are rendered by this shell.
+const LM_NAV = [
+  { group: 'Workspace' },
+  { id: 'home', label: 'Home', title: 'Home', sub: null },
+  { id: 'explore', label: 'Explore', title: 'Explore', sub: 'Guided analysis' },
+  { group: 'Author' },
+  { id: 'report', label: 'Report', legacy: 'pivot', title: 'Report' },
+  { id: 'model', label: 'Model', legacy: 'model', title: 'Model' },
+  { id: 'data', label: 'Data', legacy: 'data', title: 'Data' },
+  { id: 'transform', label: 'Transform', legacy: 'calc', title: 'Query editor' },
+  { id: 'sql', label: 'SQL', legacy: 'query', title: 'SQL' },
+  { group: 'Present' },
+  { id: 'dashboard', label: 'Dashboard', legacy: 'dash', title: 'Dashboard' },
+  { id: 'layout', label: 'Layout', legacy: 'report', title: 'Paginated layout' },
+];
+
+let lmCurrentView = 'home';
+
+function lmNavDef(id) { return LM_NAV.find(n => n.id === id); }
+
+function renderLumenNav() {
+  const host = document.getElementById('lmNav');
+  if (!host) return;
+  host.innerHTML = LM_NAV.map(n => {
+    if (n.group) return `<div class="lm-nav-group">${n.group}</div>`;
+    return `<button class="lm-nav-item" data-lm-view="${n.id}" title="${n.label}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${LM_ICON[n.id] || ''}</svg>
+      <span>${n.label}</span>
+    </button>`;
+  }).join('');
+  host.querySelectorAll('.lm-nav-item').forEach(b => {
+    b.addEventListener('click', () => lmGoto(b.dataset.lmView));
+  });
+}
+
+// Routing. Legacy destinations delegate to the hidden tab; the two new ones
+// hide every .view-page and show their own.
+function lmGoto(id) {
+  const def = lmNavDef(id);
+  if (!def) return;
+  const home = document.getElementById('homeViewWrap');
+  const explore = document.getElementById('exploreViewWrap');
+
+  if (def.legacy) {
+    if (home) home.style.display = 'none';
+    if (explore) explore.style.display = 'none';
+    const tab = document.querySelector(`.view-tab[data-view="${def.legacy}"]`);
+    if (tab) tab.click();
+  } else {
+    document.querySelectorAll('.view-page').forEach(el => { el.style.display = 'none'; });
+    document.querySelectorAll('.view-tab').forEach(b => b.classList.remove('active'));
+    const wrap = id === 'home' ? home : explore;
+    if (wrap) wrap.style.display = '';
+    if (id === 'home' && typeof renderHome === 'function') renderHome();
+    if (id === 'explore' && typeof renderExplore === 'function') renderExplore();
+  }
+
+  lmCurrentView = id;
+  document.querySelectorAll('.lm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.lmView === id));
+  updateWorkspaceTitle(id);
+  lmSyncTopbarForView(id);
+  try { localStorage.setItem('lmView', id); } catch (e) { /* ignore */ }
+}
+
+// The legacy listener calls updateWorkspaceTitle() with ITS names ('pivot',
+// 'calc', 'query', 'dash'). Accept both vocabularies so a switch triggered
+// from the command palette lands on the right sidebar item too.
+const LM_FROM_LEGACY = { pivot: 'report', calc: 'transform', query: 'sql', dash: 'dashboard', report: 'layout', model: 'model', data: 'data' };
+
+function updateWorkspaceTitle(view) {
+  const id = lmNavDef(view) ? view : (LM_FROM_LEGACY[view] || view);
+  const def = lmNavDef(id);
+  if (def && lmCurrentView !== id) {
+    lmCurrentView = id;
+    document.querySelectorAll('.lm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.lmView === id));
+    lmSyncTopbarForView(id);
+  }
+  const el = document.getElementById('workspaceTitle');
+  if (!el) return;
+  // The last crumb names the DOCUMENT you are in when there is one, and the
+  // destination otherwise — the same rule the reference follows.
+  const docName = (typeof currentReportName !== 'undefined' && currentReportName) ? currentReportName : null;
+  const authoring = def && def.legacy;
+  el.textContent = (authoring && docName) ? docName : (def ? def.title : view);
+}
+
+// Preview and Publish only mean something on an authoring surface.
+function lmSyncTopbarForView(id) {
+  const def = lmNavDef(id) || {};
+  const preview = document.getElementById('lmPreviewBtn');
+  const publish = document.getElementById('publishBtn');
+  const authoring = !!def.legacy;
+  if (preview) preview.style.display = authoring ? '' : 'none';
+  if (publish) publish.style.display = authoring ? '' : 'none';
+  const sel = document.getElementById('tableSelect');
+  if (sel) sel.style.display = (id === 'home') ? 'none' : '';
+}
+
+// ── Save state ────────────────────────────────────────────────────────────
+// Replaces shell.js's version so the indicator keeps its icon; shell.js's
+// setInterval resolves the global by name at call time, so this wins.
+function updateSaveStatusIndicator() {
+  const el = document.getElementById('saveStatusIndicator');
+  if (!el || typeof hasUnsavedChanges !== 'function') return;
+  const dirty = hasUnsavedChanges();
+  el.classList.toggle('dirty', dirty);
+  const t = new Date();
+  const hhmm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  el.innerHTML = dirty
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>Unsaved'
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>Saved ${el.dataset.at || hhmm}`;
+  if (!dirty && !el.dataset.at) el.dataset.at = hhmm;
+  if (dirty) delete el.dataset.at;
+}
+
+// ── Undo / redo ───────────────────────────────────────────────────────────
+// Real, not decorative. collectWorkspaceSnapshot() already serialises
+// everything a report is made of (that is what Save writes), and
+// applyWorkspaceSnapshot() already restores it, so an undo stack is a ring
+// buffer of those snapshots. Snapshots are taken on a trailing debounce so a
+// drag that fires forty state changes lands as one undo step.
+const LM_UNDO_LIMIT = 40;
+let lmUndoStack = [];
+let lmRedoStack = [];
+let lmLastSnapshot = null;
+let lmRestoring = false;
+
+function lmSnapshotJSON() {
+  if (typeof collectWorkspaceSnapshot !== 'function') return null;
+  try { return JSON.stringify(collectWorkspaceSnapshot()); } catch (e) { return null; }
+}
+
+function lmCaptureUndoPoint() {
+  if (lmRestoring) return;
+  const now = lmSnapshotJSON();
+  if (now === null || now === lmLastSnapshot) return;
+  if (lmLastSnapshot !== null) {
+    lmUndoStack.push(lmLastSnapshot);
+    if (lmUndoStack.length > LM_UNDO_LIMIT) lmUndoStack.shift();
+    lmRedoStack = [];
+  }
+  lmLastSnapshot = now;
+  lmUpdateUndoButtons();
+}
+
+async function lmRestore(json) {
+  if (typeof applyWorkspaceSnapshot !== 'function') return;
+  lmRestoring = true;
+  try { await applyWorkspaceSnapshot(JSON.parse(json)); }
+  catch (e) { if (typeof showToast === 'function') showToast('Could not undo that step', 'error'); }
+  lmLastSnapshot = lmSnapshotJSON();
+  lmRestoring = false;
+  lmUpdateUndoButtons();
+}
+
+async function lmUndo() {
+  if (!lmUndoStack.length) return;
+  const cur = lmSnapshotJSON();
+  const prev = lmUndoStack.pop();
+  if (cur !== null) lmRedoStack.push(cur);
+  await lmRestore(prev);
+  if (typeof showToast === 'function') showToast('Undid the last change', 'info');
+}
+
+async function lmRedo() {
+  if (!lmRedoStack.length) return;
+  const cur = lmSnapshotJSON();
+  const next = lmRedoStack.pop();
+  if (cur !== null) lmUndoStack.push(cur);
+  await lmRestore(next);
+  if (typeof showToast === 'function') showToast('Redid that change', 'info');
+}
+
+function lmUpdateUndoButtons() {
+  const u = document.getElementById('lmUndoBtn');
+  const r = document.getElementById('lmRedoBtn');
+  if (u) { u.disabled = !lmUndoStack.length; u.title = lmUndoStack.length ? `Undo (${lmUndoStack.length} step${lmUndoStack.length === 1 ? '' : 's'})` : 'Nothing to undo'; }
+  if (r) { r.disabled = !lmRedoStack.length; r.title = lmRedoStack.length ? `Redo (${lmRedoStack.length})` : 'Nothing to redo'; }
+}
+
+// ── Status bar ────────────────────────────────────────────────────────────
+function lmUpdateStatusBar() {
+  const set = (id, txt) => { const el = document.getElementById(id); if (el && el.textContent !== txt) el.textContent = txt; };
+  const tables = (typeof availableTables !== 'undefined' && availableTables) ? availableTables.length : 0;
+  const rels = (typeof relationships !== 'undefined' && relationships) ? relationships.length : 0;
+  const meas = ((typeof measures !== 'undefined' && measures) ? measures.length : 0)
+    + ((typeof savedCalcs !== 'undefined' && savedCalcs) ? savedCalcs.length : 0);
+
+  const ready = tables > 0;
+  const dot = document.getElementById('lmModelDot');
+  if (dot) dot.className = 'dot' + (ready ? '' : ' warn');
+  set('lmModelState', ready ? 'Model ready' : 'No table loaded');
+  set('lmTablesSeg', `${tables} table${tables === 1 ? '' : 's'}`);
+  set('lmRelsSeg', `${rels} relationship${rels === 1 ? '' : 's'}`);
+  set('lmMeasuresSeg', `${meas} measure${meas === 1 ? '' : 's'}`);
+
+  const meta = (typeof dataSourceMeta !== 'undefined') ? dataSourceMeta : {};
+  const direct = !!meta.sqlConnected;
+  set('lmStorageSeg', direct ? 'DirectQuery' : 'Import storage');
+  set('lmConnSeg', meta.server ? `${meta.server} / ${meta.database || '—'}` : (meta.backend || 'sample data'));
+  set('lmLastRefreshSeg', typeof lastRefreshAt !== 'undefined' ? `Last refresh ${timeAgoLabel(lastRefreshAt)}` : '—');
+
+  const env = document.getElementById('lmEnvBadge');
+  if (env) {
+    const isLocal = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.hostname === '';
+    env.textContent = isLocal ? 'DEV' : 'PROD';
+  }
+}
+
+// ── Refresh label ─────────────────────────────────────────────────────────
+function lmUpdateRefreshLabel() {
+  const el = document.getElementById('lmRefreshedLabel');
+  if (!el || typeof lastRefreshAt === 'undefined') return;
+  el.textContent = 'Refreshed ' + timeAgoLabel(lastRefreshAt);
+}
+
+// ── Theme ─────────────────────────────────────────────────────────────────
+// The reference ships light. Dark is the palette this app used to have, kept
+// reachable rather than deleted.
+function lmApplyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  const lbl = document.getElementById('lmThemeLabel');
+  if (lbl) lbl.textContent = theme === 'dark' ? 'Switch to light' : 'Switch to dark';
+  try { localStorage.setItem('lmTheme', theme); } catch (e) { /* ignore */ }
+  // Chart.js reads colours once per render, so anything on screen has to be
+  // re-drawn for the new palette to take.
+  if (typeof renderAllViews === 'function') { try { renderAllViews(); } catch (e) { /* ignore */ } }
+}
+
+function lmToggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  lmApplyTheme(cur === 'dark' ? 'light' : 'dark');
+}
+
+// ── Preview ───────────────────────────────────────────────────────────────
+function lmTogglePreview() {
+  const btn = document.getElementById('lmPreviewBtn');
+  if (typeof setReportMode !== 'function' || typeof reportEditMode === 'undefined') {
+    if (typeof showToast === 'function') showToast('Preview applies to the Report canvas', 'info');
+    return;
+  }
+  if (lmCurrentView !== 'report') lmGoto('report');
+  const goingToPreview = reportEditMode !== false;
+  setReportMode(goingToPreview ? 'view' : 'edit');
+  if (btn) {
+    btn.classList.toggle('outline', goingToPreview);
+    btn.classList.toggle('ghost', !goingToPreview);
+    btn.lastChild.textContent = goingToPreview ? ' Editing' : ' Preview';
+  }
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────
+// Backed by things that actually went wrong this session rather than a badge
+// that is always on: failed refreshes, and unsaved work.
+let lmNotices = [];
+function lmPushNotice(text, tone) {
+  lmNotices.unshift({ text, tone: tone || 'info', at: Date.now() });
+  lmNotices = lmNotices.slice(0, 20);
+  const dot = document.getElementById('lmBellDot');
+  if (dot) dot.style.display = '';
+}
+
+function lmShowNotices() {
+  const dot = document.getElementById('lmBellDot');
+  if (dot) dot.style.display = 'none';
+  if (!lmNotices.length) { if (typeof showToast === 'function') showToast('Nothing needs your attention', 'ok'); return; }
+  lmNotices.slice(0, 4).forEach((n, i) => {
+    setTimeout(() => { if (typeof showToast === 'function') showToast(n.text, n.tone); }, i * 90);
+  });
+}
+
+// ── Sidebar collapse ──────────────────────────────────────────────────────
+function lmToggleSidebar() {
+  const railed = document.body.classList.toggle('lm-rail');
+  try { localStorage.setItem('lmRail', railed ? '1' : '0'); } catch (e) { /* ignore */ }
+  // Chart.js canvases inside the workspaces size to their container.
+  window.dispatchEvent(new Event('resize'));
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  renderLumenNav();
+
+  try { if (localStorage.getItem('lmRail') === '1') document.body.classList.add('lm-rail'); } catch (e) { /* ignore */ }
+  let theme = 'light';
+  try { theme = localStorage.getItem('lmTheme') || 'light'; } catch (e) { /* ignore */ }
+  document.documentElement.setAttribute('data-theme', theme);
+  const lbl = document.getElementById('lmThemeLabel');
+  if (lbl) lbl.textContent = theme === 'dark' ? 'Switch to light' : 'Switch to dark';
+
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  on('lmCollapseBtn', lmToggleSidebar);
+  on('lmUndoBtn', lmUndo);
+  on('lmRedoBtn', lmRedo);
+  on('lmThemeBtn', lmToggleTheme);
+  on('lmPreviewBtn', lmTogglePreview);
+  on('lmBellBtn', lmShowNotices);
+
+  const kbd = document.getElementById('lmKbdHint');
+  if (kbd) kbd.textContent = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K';
+
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); lmUndo(); }
+    else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); lmRedo(); }
+  });
+
+  setInterval(lmCaptureUndoPoint, 1500);
+  setInterval(lmUpdateStatusBar, 2000);
+  setInterval(lmUpdateRefreshLabel, 5000);
+  lmUpdateUndoButtons();
+
+  // Land on Home unless the last session ended somewhere else. Deferred a
+  // tick so boot()'s first table load has started and Home has data to show.
+  setTimeout(() => {
+    let start = 'home';
+    try { start = localStorage.getItem('lmView') || 'home'; } catch (e) { /* ignore */ }
+    if (!lmNavDef(start)) start = 'home';
+    lmGoto(start);
+    lmUpdateStatusBar();
+    lmLastSnapshot = lmSnapshotJSON();
+  }, 350);
+});
+
+// ── Right-rail pane collapse ───────────────────────────────────────────────
+// Each of Filters / Visualizations / Fields folds to a vertical title strip.
+// The choice is remembered, because someone who works with the Fields pane
+// shut wants it shut tomorrow too.
+const LM_RAIL_KEY = 'lmRailCollapsed';
+
+function lmRailState() {
+  try { return JSON.parse(localStorage.getItem(LM_RAIL_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+
+function lmSaveRailState(state) {
+  try { localStorage.setItem(LM_RAIL_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ }
+}
+
+function lmSetPaneCollapsed(paneId, collapsed) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  pane.classList.toggle('collapsed', collapsed);
+  const state = lmRailState();
+  state[paneId] = collapsed;
+  lmSaveRailState(state);
+}
+
+// Used by the ribbon's Data group: if the pane is folded, unfold it; either
+// way put the cursor where the user was heading.
+function lmRevealPane(paneId) {
+  lmSetPaneCollapsed(paneId, false);
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  pane.style.outline = '2px solid var(--accent)';
+  setTimeout(() => { pane.style.outline = ''; }, 700);
+  const input = pane.querySelector('input[type="text"]');
+  if (input) input.focus();
+}
+
+function wireRailCollapse() {
+  const state = lmRailState();
+  document.querySelectorAll('.pbi-collapse-btn').forEach(btn => {
+    const paneId = btn.dataset.pane;
+    if (state[paneId]) lmSetPaneCollapsed(paneId, true);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      lmSetPaneCollapsed(paneId, true);
+    });
+  });
+  document.querySelectorAll('.pbi-pane-rail').forEach(rail => {
+    const pane = rail.closest('.pbi-pane');
+    if (pane) rail.addEventListener('click', () => lmSetPaneCollapsed(pane.id, false));
+  });
+}
+
+// lumen-shell.js loads after viz-pane.js, so viz-pane's report wiring cannot
+// see wireRailCollapse when it runs. Self-wiring here keeps the ordering
+// question out of it entirely.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', wireRailCollapse);
+} else {
+  wireRailCollapse();
+}

@@ -1,0 +1,735 @@
+// ── Report authoring panes: Fields, Visualizations ─────────────────────────
+// Filters live in report-filters-pane.js; this file owns the other two panes
+// of the right rail plus the field wells inside the Visualizations pane.
+//
+// The field metadata is the same metadata the table picker uses
+// (availableTables: name + numeric/dimension split), plus the existing
+// `measures` and `calculatedColumns` arrays. No new source, no extra fetch —
+// the pane never needs rows, only names.
+
+// ── Fields pane ────────────────────────────────────────────────────────────
+// A collapsible tree, one node per table, with a checkbox per field. The
+// checkbox is the fast path the reference trained everyone on: tick a field
+// and it lands in the sensible well of the selected visual; untick and it
+// leaves. Dragging still works for putting a field in a *specific* well.
+
+const rptCollapsedTables = new Set();   // table keys the user has folded shut
+
+function renderReportFieldsPanel() {
+  const host = document.getElementById('rptFieldsTree');
+  if (!host) return;
+  const searchEl = document.getElementById('rptFieldSearch');
+  const q = ((searchEl && searchEl.value) || '').toLowerCase();
+  host.innerHTML = '';
+
+  const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+  const inUse = fieldsInUse(v);
+  const visualTable = v ? v.tableKey : null;
+
+  // Every table the selected visual reads from goes to the top — plural now
+  // that a visual can span related tables. With a SQL source and sample data
+  // both listed, this pane can hold a dozen tables, and the ones actually in
+  // use were as likely as not below the fold.
+  const relatedToVisual = new Set(
+    (v && typeof visualTables === 'function') ? visualTables(v) : (visualTable ? [visualTable] : []));
+  const rank = t => (t.key === visualTable ? 2 : (relatedToVisual.has(t.key) ? 1 : 0));
+  const ordered = (availableTables || []).slice().sort((a, b) => rank(b) - rank(a));
+
+  ordered.forEach(t => {
+    const numeric = t.numeric || [];
+    const cols = [...numeric, ...(t.dimensions || [])].filter(c => c.toLowerCase().includes(q));
+    if (!cols.length) return;
+    host.appendChild(tableNodeEl({
+      key: t.key, label: t.label, cols,
+      isNumeric: c => numeric.includes(c),
+      isMeasure: false, tableKey: t.key, inUse, visualTable, visual: v, q,
+      active: relatedToVisual.has(t.key),
+      isBase: t.key === visualTable,
+    }));
+  });
+
+  if (typeof calculatedColumns !== 'undefined' && calculatedColumns.length) {
+    const names = calculatedColumns.map(c => c.name).filter(n => n.toLowerCase().includes(q));
+    if (names.length) host.appendChild(tableNodeEl({
+      key: '__calc', label: 'Calculated columns', cols: names,
+      isNumeric: () => true, isMeasure: false, tableKey: currentTable,
+      modelLevel: true, inUse, visualTable, visual: v, q,
+    }));
+  }
+  if (typeof measures !== 'undefined' && measures.length) {
+    const names = measures.map(m => m.name).filter(n => n.toLowerCase().includes(q));
+    if (names.length) host.appendChild(tableNodeEl({
+      key: '__measures', label: 'Measures', cols: names,
+      isNumeric: () => true, isMeasure: true, tableKey: currentTable,
+      modelLevel: true, inUse, visualTable, visual: v, q,
+    }));
+  }
+
+  if (!host.children.length) {
+    host.innerHTML = '<div class="no-saved" style="padding:12px;font-size:11px;">No fields match.</div>';
+  }
+}
+
+// Every field name the selected visual already references, so the tree can
+// show ticks that mean something rather than always-empty boxes.
+function fieldsInUse(v) {
+  const set = new Set();
+  if (!v) return set;
+  (v.rows || []).forEach(f => set.add(f));
+  (v.cols || []).forEach(f => set.add(f));
+  (v.values || []).forEach(x => set.add(x.name));
+  (v.drillthrough || []).forEach(f => set.add(f));
+  if (v.type === 'slicer' && v.slicerConfig && v.slicerConfig.field) set.add(v.slicerConfig.field);
+  return set;
+}
+
+// A tick belongs to the field the visual is ACTUALLY using, which means the
+// one in the visual's own table. Matching on the bare name put a tick on
+// FundName in three different tables at once, implying the visual was reading
+// from all of them — it can only read from one.
+function fieldTicked(inUse, name, tableKey, visualTableKey, isMeasure, v) {
+  if (!inUse.has(name)) return false;
+  // Measures and calculated columns are model-level, not table-level.
+  if (isMeasure || tableKey == null) return true;
+  // A visual can now legitimately read from several related tables, so the
+  // tick belongs wherever the field was actually taken from.
+  if (v && typeof tableOwningField === 'function') return tableOwningField(name, v) === tableKey;
+  return tableKey === visualTableKey;
+}
+
+function tableNodeEl(opts) {
+  const node = document.createElement('div');
+  node.className = 'pbi-table-node';
+
+  // A search narrows to what matched, so folding it shut would hide the
+  // answer the user just asked for — expand everything while searching.
+  const open = opts.q ? true : !rptCollapsedTables.has(opts.key);
+
+  const head = document.createElement('div');
+  head.className = 'pbi-table-head' + (open ? ' open' : '') + (opts.active ? ' active' : '');
+  head.title = opts.active ? opts.label + ' — the table this visual reads from' : opts.label;
+  head.innerHTML = `<span class="tn-caret">▶</span>`
+    + `<span class="tn-name">${escHtml(opts.label)}</span>`
+    + `<span class="tn-count">${opts.cols.length}</span>`;
+  head.addEventListener('click', () => {
+    if (rptCollapsedTables.has(opts.key)) rptCollapsedTables.delete(opts.key);
+    else rptCollapsedTables.add(opts.key);
+    renderReportFieldsPanel();
+  });
+  node.appendChild(head);
+
+  if (!open) return node;
+
+  opts.cols.forEach(c => {
+    const ticked = fieldTicked(
+      opts.inUse, c,
+      opts.modelLevel ? null : opts.tableKey,
+      opts.visualTable, opts.isMeasure, opts.visual);
+
+    const row = document.createElement('div');
+    row.className = 'pbi-field-row' + (ticked ? ' checked' : '');
+    row.draggable = true;
+    row.dataset.field = c;
+
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = ticked;
+    box.title = 'Add to (or remove from) the selected visual';
+    box.addEventListener('click', e => e.stopPropagation());
+    box.addEventListener('change', () => {
+      const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+      if (!v) {
+        box.checked = false;
+        showToast('Select a visual first, or add one from the Visualizations pane.');
+        return;
+      }
+      if (box.checked) {
+        addFieldToVisualDefaultWell(v, { field: c, isMeasure: opts.isMeasure, table: opts.tableKey });
+      } else {
+        removeFieldFromVisual(v, c);
+      }
+      renderReportCanvas();
+      renderPropertiesPanel();
+      renderReportFieldsPanel();
+    });
+
+    const icon = document.createElement('span');
+    icon.className = 'fr-icon';
+    icon.textContent = opts.isMeasure ? '∑' : (opts.isNumeric(c) ? '#' : 'A');
+
+    const name = document.createElement('span');
+    name.className = 'fr-name';
+    name.textContent = c;
+    name.title = c;
+
+    row.appendChild(box);
+    row.appendChild(icon);
+    row.appendChild(name);
+
+    row.addEventListener('dragstart', e => {
+      e.dataTransfer.setData('text/plain', JSON.stringify({
+        field: c, isMeasure: !!opts.isMeasure, table: opts.tableKey,
+      }));
+    });
+    node.appendChild(row);
+  });
+
+  return node;
+}
+
+// Ticking a field off has to clear it from wherever it landed, including a
+// slicer's single field slot — otherwise the tick and the visual disagree.
+function removeFieldFromVisual(v, field) {
+  v.rows = (v.rows || []).filter(f => f !== field);
+  v.cols = (v.cols || []).filter(f => f !== field);
+  v.values = (v.values || []).filter(x => x.name !== field);
+  v.drillthrough = (v.drillthrough || []).filter(f => f !== field);
+  if (v.type === 'slicer' && v.slicerConfig && v.slicerConfig.field === field) v.slicerConfig.field = null;
+}
+
+// ── Visualizations pane ────────────────────────────────────────────────────
+let reportPropsTab = 'build';
+
+const RPT_MODE_LABELS = {
+  build: 'Build visual',
+  format: 'Format visual',
+  analytics: 'Add further analyses',
+  interactions: 'Edit interactions',
+};
+
+function switchReportPropsTab(tab) {
+  reportPropsTab = tab;
+  document.querySelectorAll('#rptVizMode button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const label = document.getElementById('rptVizModeLabel');
+  if (label) label.textContent = RPT_MODE_LABELS[tab] || 'Build visual';
+  renderPropertiesPanel();
+}
+
+function wireVizModeTabs() {
+  document.querySelectorAll('#rptVizMode button').forEach(b => {
+    b.addEventListener('click', () => switchReportPropsTab(b.dataset.tab));
+  });
+}
+
+// The gallery is the only visual picker now. It sits above the wells and is
+// live whether or not something is selected: with a selection it retypes that
+// visual, without one it creates a new visual of the type clicked. That is
+// what replaced the pop-up menu — the picker is always on screen, so there is
+// nothing to pop up.
+function reportGalleryTypes() {
+  const seen = new Set();
+  const out = [];
+  const push = (id, name, icon, group) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name, icon, group: group || 'Comparison' });
+  };
+  // ALL_TYPES is the shared registry, so anything the chart engine adds or
+  // re-points appears here with no edit. The pushes below are the visuals
+  // that belong to this canvas alone and have never been in it.
+  (typeof ALL_TYPES !== 'undefined' ? ALL_TYPES : []).forEach(t => push(t.id, t.name, t.icon, t.group));
+  push('matrix', 'Matrix', 'M3 4h18v16H3zM3 9h18M3 14h18M9 4v16M15 4v16', 'Detail');
+  push('card', 'Card', 'M4 6h16v12H4zM7 10h6M7 14h10', 'Single value');
+  push('slicer', 'Slicer', 'M4 5h16M7 9h10M10 13h4M11 17h2', 'Detail');
+  // Still no renderer, and honestly labelled as such: a choropleth needs
+  // geographic boundaries this model does not have.
+  push('map', 'Map', 'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13', 'Flow');
+  return out;
+}
+
+function renderReportVizGallery() {
+  const host = document.getElementById('rptVizGallery');
+  if (!host) return;
+  const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+  const types = reportGalleryTypes();
+
+  /* Grouped by what the chart is FOR. Twenty-six unlabelled icons in one grid
+     is a lookup table you hover your way through; "I want to compare things"
+     narrows it to a row. The order runs most-reached-for first. */
+  const order = (typeof BK_GROUP_ORDER !== 'undefined' && BK_GROUP_ORDER)
+    || ['Comparison', 'Trend', 'Part to whole', 'Distribution', 'Flow', 'Single value', 'Detail'];
+  const byGroup = new Map();
+  types.forEach(t => {
+    const k = t.group || 'Comparison';
+    if (!byGroup.has(k)) byGroup.set(k, []);
+    byGroup.get(k).push(t);
+  });
+  const groups = order.filter(g => byGroup.has(g))
+    .concat([...byGroup.keys()].filter(g => order.indexOf(g) === -1));
+
+  host.innerHTML = groups.map(g => {
+    const chips = byGroup.get(g).map(t => {
+      const implemented = IMPLEMENTED_VISUAL_TYPES.has(t.id);
+      return `<div class="viz-chip ${v && t.id === v.type ? 'active' : ''} ${implemented ? '' : 'unimplemented'}"
+        title="${escAttr(t.name)}${implemented ? '' : ' \u2014 no renderer: this one needs data the model does not have'}"
+        data-report-viz-type="${escAttr(t.id)}">
+        <svg viewBox="0 0 24 24"><path d="${t.icon}"></path></svg>
+      </div>`;
+    }).join('');
+    return `<div class="viz-gallery-head">${escHtml(g)}</div><div class="viz-gallery-row">${chips}</div>`;
+  }).join('');
+
+  const nameEl = document.getElementById('rptVizGalleryName');
+  if (nameEl) {
+    nameEl.textContent = v
+      ? ((types.find(t => t.id === v.type) || {}).name || v.type)
+      : 'Click a visual type to add it';
+  }
+
+  host.querySelectorAll('[data-report-viz-type]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const nextType = chip.dataset.reportVizType;
+      const sel = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+      if (!sel) { addReportVisual(nextType); return; }
+      if (nextType === sel.type) return;
+      sel.type = nextType;
+      if (!sel.slicerConfig) sel.slicerConfig = { field: null, mode: 'list' };
+      sel.z = nextZIndex();
+      renderReportCanvas();
+      renderPropertiesPanel();
+    });
+  });
+}
+
+function renderPropertiesPanel() {
+  renderReportVizGallery();
+  const body = document.getElementById('rptPropsBody');
+  if (typeof renderFiltersPane === 'function') renderFiltersPane();
+  // The Fields tree shows a tick per field the selected visual uses, so it
+  // has to repaint whenever the selection changes. Scroll position is put
+  // back, or a long table list would jump to the top on every click.
+  const tree = document.getElementById('rptFieldsTree');
+  if (tree) {
+    const top = tree.scrollTop;
+    renderReportFieldsPanel();
+    tree.scrollTop = top;
+  }
+  if (!body) return;
+  const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+
+  if (!selectedVisualIds.length) {
+    body.innerHTML = '<div class="no-saved" style="padding:10px 2px;font-size:11px;">'
+      + 'Nothing selected. Pick a visual type above to add one, or click a visual on the canvas to edit it.</div>';
+    return;
+  }
+  if (selectedVisualIds.length > 1) { renderMultiSelectProps(body); return; }
+  if (!v) { body.innerHTML = ''; return; }
+
+  if (reportPropsTab === 'build') renderBuildTab(body, v);
+  else if (reportPropsTab === 'format') renderFormatTab(body, v);
+  else if (reportPropsTab === 'analytics') renderAnalyticsTab(body, v);
+  else if (reportPropsTab === 'interactions') renderInteractionsTab(body, v);
+}
+
+function renderMultiSelectProps(body) {
+  body.innerHTML = `<div class="rpt-props-section">
+    <div class="rpt-props-label">${selectedVisualIds.length} visuals selected</div>
+    <div class="rpt-align-grid">
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('left')">Align left</button>
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('centerH')">Align center</button>
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('right')">Align right</button>
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('top')">Align top</button>
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('centerV')">Align middle</button>
+      <button class="btn btn-ghost btn-sm" onclick="alignSelectedVisuals('bottom')">Align bottom</button>
+      <button class="btn btn-ghost btn-sm" onclick="distributeSelectedVisuals('horizontal')">Distribute H</button>
+      <button class="btn btn-ghost btn-sm" onclick="distributeSelectedVisuals('vertical')">Distribute V</button>
+    </div>
+    <button class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;" onclick="duplicateSelectedVisuals()">Duplicate all</button>
+    <button class="btn btn-ghost btn-sm" style="width:100%;margin-top:6px;color:var(--danger);" onclick="deleteSelectedVisuals()">Delete all</button>
+  </div>`;
+}
+
+// ── Build tab: title, source table, field wells ────────────────────────────
+function renderBuildTab(body, v) {
+  let html = `
+    <div class="pbi-well-label" style="margin-top:2px;"><span>Visual title</span></div>
+    <input type="text" class="pbi-search" id="rptVisualTitleInput" value="${escAttr(v.title || '')}"/>
+  `;
+
+  if (v.type === 'slicer') {
+    const f = slicerFieldsFor(v);
+    html += `
+      <div class="pbi-well-label"><span>Field</span></div>
+      <select class="flt-type-select" id="rptSlicerField">
+        <option value="">Choose a field…</option>
+        ${f.map(name => `<option value="${escAttr(name)}" ${v.slicerConfig.field === name ? 'selected' : ''}>${escHtml(name)}</option>`).join('')}
+      </select>
+      <div class="pbi-well-label"><span>Mode</span></div>
+      <select class="flt-type-select" id="rptSlicerMode">
+        ${['list', 'dropdown', 'search', 'buttons', 'range', 'date'].map(m =>
+          `<option value="${m}" ${v.slicerConfig.mode === m ? 'selected' : ''}>${m}</option>`).join('')}
+      </select>`;
+    body.innerHTML = html;
+    wireTitleInput(v);
+    document.getElementById('rptSlicerField').addEventListener('change', e => {
+      v.slicerConfig.field = e.target.value;
+      renderOneVisual(v); renderReportFieldsPanel();
+    });
+    document.getElementById('rptSlicerMode').addEventListener('change', e => {
+      v.slicerConfig.mode = e.target.value; renderOneVisual(v);
+    });
+    return;
+  }
+
+  html += `
+    <div class="pbi-well-label"><span>Table</span></div>
+    <select class="flt-type-select" id="rptVisualTable">
+      ${(availableTables || []).map(t =>
+        `<option value="${escAttr(t.key)}" ${v.tableKey === t.key ? 'selected' : ''}>${escHtml(t.label)}</option>`).join('')}
+    </select>
+  `;
+
+  wellsFor(v.type).forEach(well => {
+    html += `
+      <div class="pbi-well-label"><span>${escHtml(well.label)}</span></div>
+      <div class="pbi-well" data-well="${well.key}" data-visual="${v.id}" id="rptWell-${well.key}-${v.id}"></div>`;
+  });
+
+  // Drill through is a real Power BI well and a real capability here: the
+  // fields listed become the columns a drill-through export/inspection shows
+  // for the clicked point, rather than the whole raw table.
+  html += `
+    <div class="pbi-well-label" style="margin-top:4px;"><span>Drill through</span></div>
+    <div class="pbi-well" data-well="drillthrough" data-visual="${v.id}" id="rptWell-drillthrough-${v.id}"></div>
+    <div style="font-size:10px;color:var(--muted);margin:-4px 0 10px;">Columns shown when you drill into a data point.</div>
+  `;
+
+  body.innerHTML = html;
+  wireTitleInput(v);
+
+  const tableSelect = document.getElementById('rptVisualTable');
+  if (tableSelect) {
+    tableSelect.addEventListener('change', e => {
+      v.tableKey = e.target.value;
+      renderOneVisual(v);
+      renderReportFieldsPanel();
+    });
+  }
+
+  const allWells = wellsFor(v.type).concat([{ key: 'drillthrough', label: 'Drill through' }]);
+  allWells.forEach(well => {
+    renderWellItems(v, well.key);
+    const zone = document.getElementById(`rptWell-${well.key}-${v.id}`);
+    if (!zone) return;
+
+    // Clicking the well's own empty space opens the field picker. This
+    // replaces the little + that used to sit on the label: same capability,
+    // a target you can actually hit, and nothing extra on screen.
+    zone.addEventListener('click', e => {
+      if (e.target.closest('.pbi-well-item')) return;   // the item's own menu
+      openWellFieldPicker(v, well, zone);
+    });
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('over');
+      let payload;
+      try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (err) { return; }
+      if (!payload || !payload.field) return;
+      // A field dragged out of another well moves rather than duplicates.
+      if (payload.fromWell && payload.fromVisual === v.id) removeFromWell(v, payload.fromWell, payload.field);
+      if (addFieldToSpecificWell(v, well, payload)) {
+        renderPropertiesPanel();
+        renderOneVisual(v);
+        renderReportFieldsPanel();
+      }
+    });
+  });
+}
+
+function wireTitleInput(v) {
+  const el = document.getElementById('rptVisualTitleInput');
+  if (el) el.addEventListener('input', e => { v.title = e.target.value; renderReportCanvas(); });
+}
+
+function slicerFieldsFor(v) {
+  const t = (availableTables || []).find(x => x.key === v.tableKey);
+  return t ? [...(t.numeric || []), ...(t.dimensions || [])] : [...fields.numeric, ...fields.dimensions];
+}
+
+function removeFromWell(v, wellKey, field) {
+  if (wellKey === 'values') {
+    const i = v.values.findIndex(x => x.name === field);
+    if (i > -1) v.values.splice(i, 1);
+  } else if (Array.isArray(v[wellKey])) {
+    v[wellKey] = v[wellKey].filter(f => f !== field);
+  }
+}
+
+// ── Well items ─────────────────────────────────────────────────────────────
+// Each entry is a row carrying the field, its aggregation, and a menu, and is
+// itself draggable so fields can be moved between wells or reordered — the
+// order of a well is the order of series/levels, so it has to be editable.
+const AGG_LABELS = {
+  sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum',
+  count: 'Count', distinct: 'Count (distinct)', measure: 'Measure',
+};
+
+function renderWellItems(v, wellKey) {
+  const host = document.getElementById('rptWell-' + wellKey + '-' + v.id);
+  if (!host) return;
+  host.innerHTML = '';
+
+  if (wellKey === 'drillthrough' && !v.drillthrough) v.drillthrough = [];
+  const isValues = wellKey === 'values';
+  const items = isValues ? (v.values || []) : (v[wellKey] || []);
+
+  if (!items.length) {
+    host.insertAdjacentHTML('beforeend', '<div class="pbi-well-empty">Add data fields here</div>');
+    return;
+  }
+
+  items.forEach((item, i) => {
+    const name = isValues ? item.name : item;
+    const row = document.createElement('div');
+    row.className = 'pbi-well-item';
+    row.draggable = true;
+
+    const agg = isValues ? (AGG_LABELS[item.agg] || item.agg) : '';
+    const shown = (isValues && item.alias) ? item.alias : name;
+    const aggEditable = isValues && item.agg !== 'measure';
+    row.innerHTML = `<span class="wi-name" title="${escAttr(isValues && item.alias ? item.alias + ' (' + name + ')' : name)}">${escHtml(shown)}</span>`
+      + (agg ? `<button class="wi-agg${aggEditable ? ' editable' : ''}"${aggEditable
+          ? ' title="Change how this field is summarized"' : ' title="A measure brings its own formula" disabled'}>`
+          + `${escHtml(agg)}${aggEditable ? '<span class="wi-agg-caret">▾</span>' : ''}</button>`
+        : '')
+      + `<span class="wi-menu" title="More options">⋮</span>`;
+
+    row.addEventListener('dragstart', e => {
+      row.classList.add('dragging');
+      e.dataTransfer.setData('text/plain', JSON.stringify({
+        field: name, isMeasure: isValues && item.agg === 'measure',
+        table: v.tableKey, fromWell: wellKey, fromVisual: v.id,
+      }));
+    });
+    row.addEventListener('dragend', () => row.classList.remove('dragging'));
+    row.querySelector('.wi-menu').addEventListener('click', e => {
+      e.stopPropagation();
+      openWellItemMenu(v, wellKey, i, e.currentTarget);
+    });
+    const aggBtn = row.querySelector('.wi-agg.editable');
+    if (aggBtn) aggBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      openAggMenu(v, i, e.currentTarget);
+    });
+    host.appendChild(row);
+  });
+}
+
+// Aggregations only — no rename, no reorder, no remove to mis-click past.
+// Wide rows, a tick on the current one, and anchored to the badge so the
+// pointer barely has to move.
+function openAggMenu(v, index, anchorEl) {
+  closeAnyOpenMenu();
+  const item = v.values[index];
+  if (!item) return;
+
+  const menu = document.createElement('div');
+  menu.className = 'rpt-context-menu lm-agg-menu';
+  const rect = anchorEl.getBoundingClientRect();
+  menu.style.left = Math.min(rect.left, window.innerWidth - 180) + 'px';
+  // Wells near the bottom of a tall pane would otherwise open a menu that
+  // runs off the window and cannot be scrolled to.
+  if (rect.bottom > window.innerHeight - 240) menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+  else menu.style.top = (rect.bottom + 4) + 'px';
+
+  menu.insertAdjacentHTML('beforeend',
+    `<div class="lm-agg-menu-head">Summarize ${escHtml(item.name)} by</div>`);
+
+  ['sum', 'avg', 'min', 'max', 'count', 'distinct'].forEach(a => {
+    const el = document.createElement('div');
+    el.className = 'rpt-context-item lm-agg-item' + (item.agg === a ? ' checked' : '');
+    el.innerHTML = `<span class="agg-tick">${item.agg === a ? '✓' : ''}</span>`
+      + `<span>${escHtml(AGG_LABELS[a])}</span>`;
+    el.addEventListener('click', () => {
+      item.agg = a;
+      closeAnyOpenMenu();
+      renderPropertiesPanel();
+      renderOneVisual(v);
+    });
+    menu.appendChild(el);
+  });
+
+  document.body.appendChild(menu);
+  armOutsideClose(menu, anchorEl);
+}
+
+function openWellItemMenu(v, wellKey, index, anchorEl) {
+  closeAnyOpenMenu();
+  const isValues = wellKey === 'values';
+  const item = isValues ? v.values[index] : v[wellKey][index];
+  const name = isValues ? item.name : item;
+
+  const menu = document.createElement('div');
+  menu.className = 'rpt-context-menu';
+  const rect = anchorEl.getBoundingClientRect();
+  menu.style.left = Math.min(rect.left - 150, window.innerWidth - 190) + 'px';
+  menu.style.top = rect.bottom + 4 + 'px';
+
+  const entries = [];
+
+  // Rename is offered on Values only, and deliberately. A value's name is
+  // what the legend, the table header and the KPI caption print, so renaming
+  // it changes something you can see. A dimension's name is not printed
+  // anywhere by these renderers — the axis shows its VALUES — so the same
+  // menu item on a dimension would be a control that does nothing.
+  if (isValues) {
+    entries.push([item.alias ? 'Rename (now: ' + item.alias + ')' : 'Rename for this visual', () => {
+      const next = prompt('Show this field as', item.alias || name);
+      if (next == null) return;
+      item.alias = next.trim() || undefined;
+      renderPropertiesPanel(); renderOneVisual(v);
+    }]);
+  }
+
+  if (index > 0) entries.push(['Move up', () => { moveWellItem(v, wellKey, index, -1); }]);
+  const len = isValues ? v.values.length : v[wellKey].length;
+  if (index < len - 1) entries.push(['Move down', () => { moveWellItem(v, wellKey, index, 1); }]);
+
+  entries.push(['Remove field', () => {
+    removeFromWell(v, wellKey, name);
+    renderPropertiesPanel(); renderOneVisual(v); renderReportFieldsPanel();
+  }]);
+
+  entries.forEach(([label, fn]) => {
+    const el = document.createElement('div');
+    if (!fn) {
+      el.style.cssText = 'font-size:10px;color:var(--muted);padding:4px 10px;';
+      el.textContent = label === '— —' ? '' : label.replace(/—/g, '').trim();
+      if (label === '— —') el.style.cssText = 'border-top:1px solid var(--border);margin:3px 0;';
+    } else {
+      el.className = 'rpt-context-item' + (label === 'Remove field' ? ' danger' : '');
+      el.textContent = label;
+      el.addEventListener('click', () => { fn(); closeAnyOpenMenu(); });
+    }
+    menu.appendChild(el);
+  });
+
+  document.body.appendChild(menu);
+  armOutsideClose(menu, anchorEl);
+}
+
+function moveWellItem(v, wellKey, index, dir) {
+  const arr = wellKey === 'values' ? v.values : v[wellKey];
+  const target = index + dir;
+  if (target < 0 || target >= arr.length) return;
+  const [x] = arr.splice(index, 1);
+  arr.splice(target, 0, x);
+  renderPropertiesPanel();
+  renderOneVisual(v);
+}
+
+// A click-based alternative to dragging a field onto a well. Drag-and-drop
+// across browsers/environments is genuinely inconsistent — this guarantees
+// the same result (a field added to a specific well) without depending on
+// native HTML5 drag events working at all.
+function openWellFieldPicker(v, well, anchorEl) {
+  closeAnyOpenMenu();
+  const menu = document.createElement('div');
+  menu.className = 'rpt-add-visual-menu';
+  const rect = anchorEl.getBoundingClientRect();
+  menu.style.left = Math.min(rect.left - 140, window.innerWidth - 240) + 'px';
+  menu.style.top = rect.bottom + 6 + 'px';
+  menu.style.maxHeight = '280px';
+  menu.style.overflowY = 'auto';
+
+  const table = (availableTables || []).find(t => t.key === v.tableKey);
+  const allFields = table ? [...(table.numeric || []), ...(table.dimensions || [])] : [...fields.numeric, ...fields.dimensions];
+  const measureNames = (typeof measures !== 'undefined' ? measures : []).map(m => m.name);
+
+  if (!allFields.length && !measureNames.length) {
+    menu.innerHTML = '<div class="rpt-visual-type-item unimplemented"><span>No fields available</span></div>';
+  }
+  const addItem = (label, icon, isMeasure) => {
+    const item = document.createElement('div');
+    item.className = 'rpt-visual-type-item';
+    item.innerHTML = `<span>${icon} ${escHtml(label)}</span>`;
+    item.addEventListener('click', () => {
+      if (addFieldToSpecificWell(v, well, { field: label, isMeasure, table: v.tableKey })) {
+        renderPropertiesPanel(); renderOneVisual(v); renderReportFieldsPanel();
+      }
+      closeAddVisualMenu();
+    });
+    menu.appendChild(item);
+  };
+  allFields.forEach(f => {
+    const isNum = table ? (table.numeric || []).includes(f) : fields.numeric.includes(f);
+    addItem(f, isNum ? '#' : 'A', false);
+  });
+  measureNames.forEach(f => addItem(f, '∑', true));
+
+  document.body.appendChild(menu);
+  armOutsideClose(menu, anchorEl);
+}
+
+// Shared by the click picker and the drop handler — same table-switch guard,
+// same routing into rows/cols/values/drillthrough.
+function addFieldToSpecificWell(v, well, payload) {
+  if (well.key === 'drillthrough') {
+    v.drillthrough = v.drillthrough || [];
+    if (!v.drillthrough.includes(payload.field)) v.drillthrough.push(payload.field);
+    return true;
+  }
+  const wellsInUse = wellsFor(v.type).some(w => (w.key === 'values' ? v.values.length : (v[w.key] || []).length) > 0);
+  const before = v.tableKey;
+  if (!acceptFieldTable(v, payload.table, wellsInUse)) return false;
+  if (v.tableKey !== before) {
+    const sel = document.getElementById('rptVisualTable');
+    if (sel) sel.value = v.tableKey;
+  }
+  if (well.key === 'values') {
+    if (v.values.some(x => x.name === payload.field)) return false;
+    v.values.push({
+      name: payload.field,
+      agg: payload.isMeasure ? 'measure' : 'sum',
+      measureId: payload.isMeasure ? (measures.find(m => m.name === payload.field) || {}).id : undefined,
+    });
+  } else if (!v[well.key].includes(payload.field)) {
+    v[well.key].push(payload.field);
+  } else return false;
+  if (!payload.isMeasure) noteFieldTable(v, payload.field, payload.table);
+  return true;
+}
+
+// Kept for callers that predate the well-item rows.
+function renderWellPills(v, wellKey) { renderWellItems(v, wellKey); }
+
+// ── Format / Analytics / Interactions ──────────────────────────────────────
+function renderFormatTab(body, v) {
+  body.innerHTML = '<div id="fmtSections"></div>';
+  if (typeof renderFormatSections !== 'function') return;
+  const ctx = {
+    cfg: v.viz,
+    redraw: () => renderOneVisual(v),
+    rerender: () => renderFormatSections(ctx),
+    seriesSource: computeTileChartData(v, tileSourceRows(v).rows),
+    chartType: v.type === 'card' ? 'kpi' : v.type,
+  };
+  renderFormatSections(ctx);
+}
+
+function renderAnalyticsTab(body, v) {
+  body.innerHTML = `<div class="rpt-props-section">
+    <label class="rpt-check-row"><input type="checkbox" id="rptAnAvg" ${v.analytics.average ? 'checked' : ''}/> Average line</label>
+    <label class="rpt-check-row"><input type="checkbox" id="rptAnTrend" ${v.analytics.trend ? 'checked' : ''}/> Trend line</label>
+    <div class="pbi-well-label" style="margin-top:8px;"><span>Target value</span></div>
+    <input type="number" class="pbi-search" id="rptAnTarget" value="${v.analytics.target != null ? v.analytics.target : ''}" placeholder="None"/>
+    <div class="pbi-well-label"><span>Reference line</span></div>
+    <input type="number" class="pbi-search" id="rptAnRef" value="${v.analytics.referenceLine != null ? v.analytics.referenceLine : ''}" placeholder="None"/>
+  </div>`;
+  document.getElementById('rptAnAvg').addEventListener('change', e => { v.analytics.average = e.target.checked; renderOneVisual(v); });
+  document.getElementById('rptAnTrend').addEventListener('change', e => { v.analytics.trend = e.target.checked; renderOneVisual(v); });
+  document.getElementById('rptAnTarget').addEventListener('input', e => { v.analytics.target = e.target.value === '' ? null : Number(e.target.value); renderOneVisual(v); });
+  document.getElementById('rptAnRef').addEventListener('input', e => { v.analytics.referenceLine = e.target.value === '' ? null : Number(e.target.value); renderOneVisual(v); });
+}
+
+function renderInteractionsTab(body, v) {
+  body.innerHTML = `<div class="rpt-props-section">
+    <label class="rpt-check-row"><input type="checkbox" id="rptIntCross" ${v.interactions.crossFilter ? 'checked' : ''}/> Cross filter other visuals</label>
+    <label class="rpt-check-row"><input type="checkbox" id="rptIntDrill" ${v.interactions.drillDown ? 'checked' : ''}/> Drill down (single row field)</label>
+    <div style="font-size:10px;color:var(--muted);margin-top:8px;">Cross highlight and drill-through reuse the existing dashboard cross-filter and pivot drill-through mechanics; a dedicated non-filtering "highlight only" mode isn't built yet in this phase.</div>
+  </div>`;
+  document.getElementById('rptIntCross').addEventListener('change', e => { v.interactions.crossFilter = e.target.checked; });
+  document.getElementById('rptIntDrill').addEventListener('change', e => { v.interactions.drillDown = e.target.checked; });
+}

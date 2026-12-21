@@ -1,0 +1,7 @@
+node_modules/
+.env
+data/users.json
+data/workspace.json
+data/reports.json
+data/metadata.json
+data/uploads/

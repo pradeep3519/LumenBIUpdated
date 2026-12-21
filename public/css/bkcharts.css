@@ -1,0 +1,175 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   bkcharts.css — the Bklit-style chart layer.
+
+   Only what SVG cannot express: the HTML tooltip, the legend, the date pill
+   and the shimmer keyframes. Everything geometric lives in bkcharts.js, where
+   it belongs, so there is no second place to look when a chart draws wrong.
+
+   The chart tokens are declared here rather than in tokens.css because they
+   are read by exactly one subsystem. tokens.css stays the palette; this is the
+   chart's own vocabulary, and it falls back sensibly if this file is missing.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Measured off bklit.com's own stylesheet rather than sampled from a
+     screenshot, so these are the reference's values with no eyedropper drift. */
+  --chart-grid: #e3e3e3;
+  --chart-crosshair: #979797;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e4e4e4;
+}
+html[data-theme="dark"] {
+  --chart-grid: oklch(0.3 0.01 255);
+  --chart-crosshair: oklch(0.55 0.012 255);
+  --chart-tooltip-bg: oklch(0.22 0.009 255);
+  --chart-tooltip-border: oklch(0.32 0.012 255);
+}
+
+.bk-host { position: relative; width: 100%; }
+.bk-wrap { position: relative; width: 100%; }
+
+.bk-svg { display: block; width: 100%; overflow: visible; }
+/* Text must not scale with the SVG or labels grow and shrink as a panel is
+   dragged, which is the tell that a chart is a stretched picture. */
+.bk-svg text { font-family: var(--font-sans); user-select: none; }
+.bk-svg .bk-tick { font-size: 11px; font-variant-numeric: tabular-nums; }
+.bk-hit { cursor: crosshair; }
+
+/* ── Tooltip ───────────────────────────────────────────────────────────────
+   pointer-events:none matters more than it looks: a tooltip that can be
+   hovered sits under the cursor, steals the mousemove, and the crosshair
+   starts stuttering as the pointer crosses it. */
+.bk-tip {
+  position: absolute; z-index: 6; pointer-events: none;
+  min-width: 118px; max-width: 260px;
+  padding: 8px 10px;
+  background: var(--chart-tooltip-bg);
+  border: 1px solid var(--chart-tooltip-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 22px -8px rgb(0 0 0 / .22), 0 1px 2px rgb(0 0 0 / .06);
+  font-size: 11.5px; color: var(--text);
+  /* Opacity and transform only — animating `left` would make the tooltip
+     lag the crosshair by a whole transition. */
+  transition: opacity 130ms ease, transform 130ms ease;
+  transform: translateY(0);
+}
+.bk-tip-head {
+  font-weight: 600; font-size: 11px; letter-spacing: .01em;
+  margin-bottom: 5px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--chart-tooltip-border);
+  color: var(--text);
+}
+.bk-tip-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.bk-tip-key { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+.bk-tip-name { color: var(--muted); flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-tip-val { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: auto; }
+
+/* ── Date pill ─────────────────────────────────────────────────────────────
+   The label under the crosshair. Its own element rather than a highlighted
+   axis tick, because the value under the pointer is often between two ticks. */
+.bk-pill {
+  position: absolute; z-index: 5; pointer-events: none;
+  padding: 2px 7px; border-radius: 999px;
+  background: var(--text); color: var(--bg);
+  font-size: 10px; font-weight: 500; white-space: nowrap;
+  transition: opacity 130ms ease;
+}
+
+/* ── Legend ────────────────────────────────────────────────────────────────
+   Below the plot and interactive: hover isolates a series, click hides it. */
+.bk-legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+  justify-content: center; padding: 8px 4px 2px;
+}
+.bk-legend-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--muted); cursor: pointer;
+  padding: 2px 4px; border-radius: 4px;
+  transition: color 140ms ease, opacity 140ms ease, background 140ms ease;
+}
+.bk-legend-item:hover { color: var(--text); background: var(--surface2); }
+.bk-legend-key { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
+.bk-legend-item.bk-off { opacity: .38; text-decoration: line-through; }
+
+/* Pie / donut legend placed beside the disc: one row per slice with its
+   value and share, right-aligned in tabular figures so the columns line up. */
+.bk-legend-side {
+  /* Centred with flex rather than translateY(-50%): the PDF export's
+     renderer drops transforms, which pushed the first rows off the top. */
+  position: absolute; top: 0; bottom: 0;
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px;
+  justify-content: safe center; padding: 0; overflow: auto;
+}
+.bk-legend-side .bk-legend-item {
+  display: grid; grid-template-columns: 9px minmax(0, 1fr) auto;
+  grid-template-areas: "key name pct" ". val val";
+  column-gap: 8px; row-gap: 1px; align-items: center; font-size: 12px; color: var(--text);
+  padding: 4px 6px; cursor: default;
+}
+.bk-legend-side .bk-legend-key { grid-area: key; }
+.bk-legend-side .bk-legend-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.bk-legend-side .bk-legend-val { grid-area: val; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11.5px; }
+.bk-legend-side .bk-legend-pct { grid-area: pct; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+
+/* ── Marks ─────────────────────────────────────────────────────────────────
+   The hover transitions the renderers rely on. Kept here so a change of feel
+   is a CSS edit rather than a hunt through the drawing code. */
+.bk-series { transition: opacity 180ms ease; }
+.bk-slice, .bk-bar, .bk-cell, .bk-ribbon, .bk-funnel-seg {
+  transition: opacity 180ms ease, transform 180ms ease, filter 180ms ease;
+}
+.bk-slice { cursor: pointer; }
+.bk-dot { transition: r 140ms cubic-bezier(.34,1.56,.64,1); cursor: pointer; }
+.bk-crosshair, .bk-dots { transition: opacity 120ms ease; }
+
+/* ── Loading ───────────────────────────────────────────────────────────────
+   bklit offers "pulse" and "sweep"; the gradient translate is animated in SVG
+   so both stay in step with the grid shimmer. */
+.bk-shimmer rect { opacity: .9; }
+.bk-shim-label { animation: bk-shim-text 1.6s ease-in-out infinite; }
+@keyframes bk-shim-text { 0%,100% { opacity: .35 } 50% { opacity: .85 } }
+
+/* Anyone who has asked their system not to animate things gets a chart that
+   simply appears. The reveal is decoration; the data is the point. */
+@media (prefers-reduced-motion: reduce) {
+  .bk-svg *, .bk-tip, .bk-pill, .bk-legend-item {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+/* Charts inside a dashboard tile or the report canvas must not spill. */
+.chart-container .bk-host,
+.dash-tile .bk-host,
+.visual-body .bk-host { overflow: hidden; }
+
+/* ── Chart type gallery ────────────────────────────────────────────────────
+   Thirty-four types is past the point where a flat grid of icons is a
+   picker — it becomes a lookup table you hover your way through. The headings
+   cost two lines of vertical space and save that entirely. */
+.viz-gallery-head {
+  grid-column: 1 / -1;
+  font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--subtle); margin: 8px 0 4px; padding: 0 2px;
+}
+.viz-gallery-head:first-child { margin-top: 0; }
+.viz-gallery-row {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px;
+}
+
+/* ── Entrances ─────────────────────────────────────────────────────────────
+   Keyframes rather than a transition kicked off from requestAnimationFrame.
+   The difference is the failure mode. A transition needs a callback to run to
+   move the element off its starting value, so a throttled tab or a re-render
+   mid-flight leaves the marks parked at scale 0 — grid and axes present, data
+   invisible, no error anywhere. A keyframe with `both` ends on the element's
+   real resting state and needs no callback at all: if the animation never
+   runs, the chart is simply there. */
+@keyframes bk-grow-x  { from { transform: scaleX(0) }                        to { transform: none } }
+@keyframes bk-rise-y  { from { transform: scaleY(0) }                        to { transform: none } }
+@keyframes bk-fade-in { from { opacity: 0 }                                  to { opacity: 1 } }
+@keyframes bk-fade-up { from { opacity: 0; transform: translateY(8px) }      to { opacity: 1; transform: none } }
+@keyframes bk-spin-in { from { opacity: 0; transform: rotate(-90deg) scale(.86) } to { opacity: 1; transform: none } }
+@keyframes bk-pop-in  { from { opacity: 0; transform: scale(.7) }            to { opacity: 1; transform: none } }
+@keyframes bk-widen   { from { opacity: 0; transform: scaleX(.75) }          to { opacity: 1; transform: none } }

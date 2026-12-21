@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234b3fd4'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='19' font-weight='700' fill='white' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E"/>
+<title>Sign in — Lumen BI</title>
+
+<!-- Tokens come from the shared file, not from a copy.
+     The previous version of this page carried its own :root block with a
+     comment claiming it was "copied verbatim from index.html". It was not —
+     it still held the old dark palette, which is exactly how the app ended
+     up light and its sign-in page dark. Linking one file removes the
+     opportunity for that to happen again. -->
+<link rel="stylesheet" href="css/tokens.css"/>
+<style>
+/* Everything below is layout. No colour is defined here that is not a token. */
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{
+  font-family:var(--font-sans);
+  background:var(--bg);
+  color:var(--text);
+  font-size:14px;
+  -webkit-font-smoothing:antialiased;
+  display:grid;
+  grid-template-columns:1.05fr .95fr;
+}
+.ic{flex-shrink:0;}
+
+/* ── Left: what this thing is ─────────────────────────────────────────
+   An internal tool still has to say what it is — people arrive here from a
+   bookmark months later, or from a link a colleague sent with no context. */
+.pitch{
+  position:relative;overflow:hidden;
+  padding:44px 52px;
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--border);
+  background:
+    radial-gradient(900px 520px at 6% -10%, color-mix(in oklab,var(--lm-primary) 15%,transparent), transparent 62%),
+    radial-gradient(760px 480px at 100% 8%, color-mix(in oklab,var(--lm-brand-cyan) 13%,transparent), transparent 60%),
+    radial-gradient(820px 620px at 46% 118%, color-mix(in oklab,var(--lm-accent) 11%,transparent), transparent 62%),
+    var(--lm-surface);
+}
+/* The faint pivot grid — the product's own subject matter as texture. It
+   used to be painted on an inner element and stopped dead partway across
+   the panel, leaving a bare strip; it is on the panel itself now and is
+   masked out towards the edges instead of being cut off. */
+.pitch::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size:52px 52px;
+  opacity:.55;
+  -webkit-mask-image:radial-gradient(130% 105% at 28% 34%, black 28%, transparent 80%);
+  mask-image:radial-gradient(130% 105% at 28% 34%, black 28%, transparent 80%);
+}
+.pitch>*{position:relative;}
+
+.brand{display:flex;align-items:center;gap:11px;}
+.brand-mark{
+  width:34px;height:34px;border-radius:8px;flex-shrink:0;
+  background:var(--gradient-brand);color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-display);font-weight:700;font-size:17px;
+}
+.brand-name{font-family:var(--font-display);font-weight:600;font-size:17px;letter-spacing:-.3px;}
+.brand-org{font-size:10.5px;text-transform:uppercase;letter-spacing:1.3px;color:var(--muted);margin-top:1px;}
+
+.pitch-body{margin:auto 0;max-width:520px;}
+.pitch h1{
+  font-family:var(--font-display);
+  font-size:clamp(27px,3vw,39px);
+  line-height:1.14;letter-spacing:-1px;font-weight:700;
+  margin-bottom:15px;
+}
+.pitch .lede{font-size:14.5px;line-height:1.65;color:var(--muted);max-width:44ch;}
+
+.points{margin-top:34px;display:flex;flex-direction:column;gap:19px;}
+.point{display:flex;gap:13px;}
+.point .ic{
+  width:30px;height:30px;border-radius:7px;
+  background:color-mix(in oklab,var(--lm-primary) 11%,transparent);
+  color:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+}
+.point .ic svg{width:15px;height:15px;stroke-width:1.9;}
+.point-title{font-weight:600;font-size:13.5px;margin-bottom:3px;}
+.point-body{font-size:12.5px;line-height:1.6;color:var(--muted);max-width:46ch;}
+
+.pitch-foot{font-size:11.5px;color:var(--subtle);display:flex;align-items:center;gap:7px;}
+.pitch-foot code{
+  font-family:var(--font-mono);font-size:11px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:1px 6px;
+}
+
+/* ── Right: the form ────────────────────────────────────────────────── */
+main{display:flex;align-items:center;justify-content:center;padding:40px 32px;overflow-y:auto;}
+.card{width:100%;max-width:380px;}
+.card-mark{display:none;align-items:center;gap:10px;margin-bottom:26px;}
+
+h2{font-family:var(--font-display);font-size:23px;font-weight:700;letter-spacing:-.5px;}
+.card-sub{font-size:13px;color:var(--muted);margin-top:5px;margin-bottom:24px;}
+
+.field{margin-bottom:14px;}
+.field>label{
+  display:block;font-size:11px;font-weight:600;letter-spacing:.5px;
+  text-transform:uppercase;color:var(--muted);margin-bottom:6px;
+}
+.input-wrap{position:relative;display:flex;align-items:center;}
+.input-wrap>.ic{position:absolute;left:11px;width:15px;height:15px;color:var(--muted);pointer-events:none;}
+.input-wrap input{
+  width:100%;height:38px;padding:0 12px 0 34px;
+  background:var(--lm-input);border:1px solid var(--border);border-radius:var(--radius);
+  color:var(--text);font-size:13.5px;font-family:inherit;outline:none;
+  transition:border-color .12s, box-shadow .12s;
+}
+.input-wrap input::placeholder{color:var(--subtle);}
+.input-wrap input:hover{border-color:var(--border-strong);}
+.input-wrap input:focus{
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px color-mix(in oklab,var(--accent) 15%,transparent);
+}
+.reveal{
+  position:absolute;right:6px;width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;
+  background:transparent;border:none;border-radius:var(--radius);
+  color:var(--muted);cursor:pointer;
+}
+.reveal:hover{background:var(--surface2);color:var(--text);}
+.reveal .ic{width:15px;height:15px;}
+
+/* ── Where the credential goes ────────────────────────────────────────
+   There used to be a second set of fields here, behind a checkbox headed
+   "Sign in to SQL Server with my own database login" — a second username and
+   a second password for the same person. There is one account now: the SQL
+   Server login IS the Lumen BI account, so all that is left is a line saying
+   which server the credential is checked against. */
+.cred-note{
+  display:flex;align-items:flex-start;gap:8px;
+  margin:16px 0 20px;padding:9px 11px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);
+  font-size:11.5px;line-height:1.55;color:var(--muted);
+}
+.cred-note .ic{width:14px;height:14px;margin-top:1px;color:var(--accent);}
+.cred-note code{font-family:var(--font-mono);font-size:11px;color:var(--text);}
+
+button[type=submit]{
+  width:100%;height:40px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--accent);color:var(--accent-fg);
+  border:none;border-radius:var(--radius);
+  font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  transition:background .12s;
+}
+button[type=submit]:hover:not(:disabled){background:color-mix(in oklab,var(--accent) 88%,black);}
+button[type=submit]:disabled{opacity:.62;cursor:default;}
+button[type=submit] .ic{width:16px;height:16px;}
+
+.msg{
+  display:none;align-items:flex-start;gap:8px;
+  margin-top:14px;padding:10px 12px;border-radius:var(--radius);
+  font-size:12.5px;line-height:1.5;
+}
+.msg.show{display:flex;}
+.msg .ic{width:15px;height:15px;margin-top:1px;}
+.msg.error{
+  background:color-mix(in oklab,var(--danger) 9%,transparent);
+  border:1px solid color-mix(in oklab,var(--danger) 28%,transparent);
+  color:color-mix(in oklab,var(--danger) 78%,var(--text));
+}
+.msg.warn{
+  background:color-mix(in oklab,var(--warning) 12%,transparent);
+  border:1px solid color-mix(in oklab,var(--warning) 32%,transparent);
+  color:color-mix(in oklab,var(--warning) 70%,var(--text));
+}
+.card-foot{margin-top:20px;font-size:11.5px;color:var(--muted);line-height:1.6;}
+
+/* ── Responsive ───────────────────────────────────────────────────────
+   These live at the END of the stylesheet on purpose. `.pitch{display:flex}`
+   and `@media …{.pitch{display:none}}` have identical specificity, so
+   whichever is written last wins — with the query up near the body rule the
+   panel stayed visible below 940px and overlapped the form. */
+@media (max-width:940px){
+  body{grid-template-columns:1fr;}
+  .pitch{display:none;}
+  .card-mark{display:flex;}
+  main{align-items:flex-start;padding-top:64px;}
+}
+</style>
+</head>
+<body>
+
+<section class="pitch">
+  <div class="brand">
+    <span class="brand-mark">L</span>
+    <span>
+      <div class="brand-name">Lumen BI</div>
+      <div class="brand-org">Internal reporting</div>
+    </span>
+  </div>
+
+  <div class="pitch-body">
+    <h1>Every number, traceable back to the row it came from.</h1>
+    <p class="lede">Self-hosted business intelligence on your own SQL Server. Nothing leaves the network, and the aggregation runs where the data already lives.</p>
+
+    <div class="points">
+      <div class="point">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg></span>
+        <span>
+          <div class="point-title">Pivots, matrices and dashboards</div>
+          <div class="point-body">Drag fields into place, drill into any cell, and jump through to the source rows behind it.</div>
+        </span>
+      </div>
+      <div class="point">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+        <span>
+          <div class="point-title">Aggregation runs in the database</div>
+          <div class="point-body">Grouping is pushed to SQL Server, so a report over twenty years of history returns rows, not gigabytes.</div>
+        </span>
+      </div>
+      <div class="point">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+        <span>
+          <div class="point-title">Workspaces and publishing</div>
+          <div class="point-body">Drafts stay private until you publish, so editing a report never disturbs the people reading it.</div>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="pitch-foot">Running on your infrastructure <code>self-hosted</code></div>
+</section>
+
+<main>
+  <form class="card" id="loginForm">
+    <div class="card-mark">
+      <span class="brand-mark">L</span>
+      <span class="brand-name">Lumen BI</span>
+    </div>
+
+    <h2>Sign in</h2>
+    <p class="card-sub" id="cardSub">Use your database login.</p>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <div class="input-wrap">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <input id="username" name="username" type="text" autocomplete="username" autofocus required placeholder="your.name"/>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="input-wrap">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••"/>
+        <button type="button" class="reveal" id="revealBtn" aria-label="Show password" aria-pressed="false">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="cred-note" id="credNote">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      <span id="credNoteText">Checking where your credentials are verified…</span>
+    </div>
+
+    <button type="submit" id="submitBtn">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      <span id="submitLabel">Sign in</span>
+    </button>
+
+    <div class="msg error" id="error" role="alert">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+      <span id="errorText"></span>
+    </div>
+
+    <div class="msg warn" id="sqlWarn" role="alert">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span id="sqlWarnText"></span>
+    </div>
+
+    <p class="card-foot">Accounts are created by an administrator. If you can't get in, ask whoever runs this instance.</p>
+  </form>
+</main>
+
+<script>
+// The app records a theme choice in localStorage under 'lmTheme'. Same
+// origin, so the sign-in page can honour it instead of being the one screen
+// that ignores it.
+try {
+  if (localStorage.getItem('lmTheme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+} catch (e) { /* storage blocked — light is the default anyway */ }
+
+const form = document.getElementById('loginForm');
+
+// What the credential actually is depends on how this instance is configured,
+// so the page asks rather than asserting. /api/auth-info is deliberately
+// reachable without a session and says nothing about which accounts exist.
+(async () => {
+  const note = document.getElementById('credNoteText');
+  const sub = document.getElementById('cardSub');
+  try {
+    const info = await fetch('/api/auth-info').then(r => r.json());
+    if (info.sqlConfigured && info.localEnabled) {
+      sub.textContent = 'Use your SQL Server login.';
+      note.innerHTML = 'Your database login is your Lumen BI account — the same username and password. '
+        + 'Checked against <code>' + escapeHtml(info.server) + ' / ' + escapeHtml(info.database) + '</code>, '
+        + 'so your own table permissions apply. Accounts created directly in this app still work.';
+    } else if (info.sqlConfigured) {
+      sub.textContent = 'Use your SQL Server login.';
+      note.innerHTML = 'Your database login is your Lumen BI account. Checked against <code>'
+        + escapeHtml(info.server) + ' / ' + escapeHtml(info.database) + '</code>, '
+        + 'so your own table permissions apply.';
+    } else {
+      sub.textContent = 'Use your Lumen BI account.';
+      note.textContent = 'No database is configured on this instance, so sign-in uses an account '
+        + 'created in the app. Sample data is available to everyone who signs in.';
+    }
+  } catch (e) {
+    note.textContent = 'Sign in with your usual username and password.';
+  }
+})();
+
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Show/hide the password. Nothing is sent anywhere by this — it only flips
+// the input type.
+const revealBtn = document.getElementById('revealBtn');
+const pwInput = document.getElementById('password');
+const EYE = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>';
+const EYE_OFF = '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M6.61 6.61A18.4 18.4 0 0 0 2 12s3.5 7 10 7a9 9 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>';
+revealBtn.addEventListener('click', () => {
+  const show = pwInput.type === 'password';
+  pwInput.type = show ? 'text' : 'password';
+  revealBtn.setAttribute('aria-pressed', String(show));
+  revealBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  revealBtn.querySelector('svg').innerHTML = show ? EYE_OFF : EYE;
+});
+
+const errorEl = document.getElementById('error');
+const errorText = document.getElementById('errorText');
+const btn = document.getElementById('submitBtn');
+const btnLabel = document.getElementById('submitLabel');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errorEl.classList.remove('show');
+  btn.disabled = true;
+  btnLabel.textContent = 'Signing in…';
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // One credential. The server decides whether it is checked against SQL
+      // Server or against a local account, and tells us which happened.
+      body: JSON.stringify({
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Sign in failed.');
+
+    // Signed in on a local account while SQL Server was configured. That is a
+    // real sign-in, but queries will run on the shared application account
+    // rather than this person's own database permissions. Quietly handing
+    // someone different data access than they expect is the one thing not to
+    // do silently, so it is stated and they choose to continue.
+    if (data.sqlConnection && data.sqlConnection.usingSharedAccount) {
+      document.getElementById('sqlWarnText').textContent =
+        `Signed in on an app account. ${data.sqlConnection.error} `
+        + 'Queries will run on the shared application account, not your own database permissions.';
+      document.getElementById('sqlWarn').classList.add('show');
+      btnLabel.textContent = 'Continue';
+      btn.disabled = false;
+      form.addEventListener('submit', () => { window.location.href = '/'; }, { once: true });
+      return;
+    }
+    window.location.href = '/';
+  } catch (err) {
+    errorText.textContent = err.message;
+    errorEl.classList.add('show');
+    btn.disabled = false;
+    btnLabel.textContent = 'Sign in';
+  }
+});
+</script>
+</body>
+</html>

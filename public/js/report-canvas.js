@@ -1,0 +1,395 @@
+// ── Report Canvas ──────────────────────────────────────────────────────────
+// Replaces the old single-result Pivot Builder (Fields -> Rows/Columns/Values
+// -> one Table/Chart/Both) with a multi-page, multi-visual canvas: each
+// visual is an independent, positioned, resizable object, closer to how
+// Power BI/Tableau report authoring actually works.
+//
+// Deliberately reuses the existing rendering/computation engine rather than
+// rebuilding it: computeTileChartData, cellValueFor, renderThemedChart,
+// renderTileTable, renderKpiCardsWith (all from dashboard.js/pivot-builder.js/
+// viz-theme.js) all already operate on a {rows, cols, values, tableKey}
+// shape — a "visual" here is that same shape, just independently positioned
+// instead of grid-flowed, and with a wider set of possible `type`s.
+
+let reportPages = [];
+let currentPageId = null;
+let selectedVisualIds = [];
+let reportEditMode = true;
+let reportClipboard = [];
+let reportVisualSeq = 1;
+let reportPageSeq = 1;
+let reportChartInstances = {}; // visual id -> Chart.js instance, mirrors dashCharts
+
+/* Visual types that actually render. Everything else gets a real UI entry —
+   per the original brief, "if a visual type does not yet have a renderer,
+   create the UI structure but do not fake backend functionality" — and an
+   honest "not available yet" body rather than a chart that quietly shows
+   nothing.
+
+   Treemap, waterfall, funnel and gauge were on the wrong side of this line
+   for several phases: selectable in the picker, unimplemented behind it. They
+   are real now, drawn by public/js/bkcharts.js like everything else here.
+
+   `map` is still out, and deliberately. A choropleth needs geographic
+   boundary data, which this model has no concept of; one built against a
+   hand-typed country list would look authoritative and be wrong. Same
+   reasoning that keeps time intelligence out of the DAX engine until a date
+   table is a real model concept. */
+const IMPLEMENTED_VISUAL_TYPES = new Set([
+  // Tables and single values
+  'card', 'kpi', 'table', 'matrix', 'slicer',
+
+  // Comparison
+  'bar', 'column', 'stackedColumn', 'stackedBar', 'pctColumn', 'combo', 'waterfall',
+
+  // Trend
+  'line', 'area', 'stackedArea', 'pnl', 'live',
+
+  // Part to whole
+  'pie', 'donut', 'polarArea', 'ring', 'sunburst', 'treemap',
+
+  // Distribution
+  'scatter', 'radar', 'heatmap', 'candlestick',
+
+  // Flow and single value
+  'funnel', 'sankey', 'gauge',
+]);
+
+const VISUAL_TYPES = [
+  { id: 'card', label: 'Card' }, { id: 'kpi', label: 'KPI' },
+  { id: 'table', label: 'Table' }, { id: 'matrix', label: 'Matrix' },
+  { id: 'bar', label: 'Bar' }, { id: 'column', label: 'Column' },
+  { id: 'line', label: 'Line' }, { id: 'area', label: 'Area' },
+  { id: 'combo', label: 'Combo' }, { id: 'pie', label: 'Pie' },
+  { id: 'donut', label: 'Donut' }, { id: 'scatter', label: 'Scatter' },
+  { id: 'treemap', label: 'Treemap' }, { id: 'waterfall', label: 'Waterfall' },
+  { id: 'funnel', label: 'Funnel' }, { id: 'gauge', label: 'Gauge' },
+  { id: 'map', label: 'Map' },
+  { id: 'stackedColumn', label: 'Stacked column' },
+  { id: 'stackedBar', label: 'Stacked bar' },
+  { id: 'pctColumn', label: '100% stacked column' },
+  { id: 'stackedArea', label: 'Stacked area' },
+  { id: 'radar', label: 'Radar' },
+  { id: 'polarArea', label: 'Polar' },
+  { id: 'slicer', label: 'Slicer' },
+  // Added with the SVG chart engine.
+  { id: 'ring', label: 'Ring' },
+  { id: 'sunburst', label: 'Sunburst' },
+  { id: 'heatmap', label: 'Heatmap' },
+  { id: 'sankey', label: 'Sankey' },
+  { id: 'candlestick', label: 'Candlestick' },
+  { id: 'pnl', label: 'Profit / loss' },
+  { id: 'live', label: 'Live line' },
+];
+
+// Contextual field wells per visual type — same underlying rows/cols/values
+// model computeTileChartData already consumes, just different labels and
+// which wells are offered, so "Field wells must be contextual" doesn't
+// require a second data model.
+const WELL_LAYOUTS = {
+  bar: [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }],
+  column: [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }],
+  line: [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }],
+  area: [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }],
+  combo: [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }],
+  scatter: [{ key: 'rows', label: 'Details' }, { key: 'values', label: 'Values (X, Y)' }],
+  pie: [{ key: 'rows', label: 'Legend' }, { key: 'values', label: 'Values' }],
+  donut: [{ key: 'rows', label: 'Legend' }, { key: 'values', label: 'Values' }],
+  table: [{ key: 'rows', label: 'Columns' }, { key: 'values', label: 'Values' }],
+  // Matrix is the one visual that genuinely uses all three wells as a
+  // hierarchy: Rows nest and expand, Columns nest as header levels.
+  matrix: [{ key: 'rows', label: 'Rows' }, { key: 'cols', label: 'Columns' }, { key: 'values', label: 'Values' }],
+  kpi: [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }],
+  card: [{ key: 'values', label: 'Value' }],
+  slicer: [{ key: 'rows', label: 'Field' }],
+};
+// The remaining chart families reuse the same three-well shape as their
+// unstacked counterparts, so a stacked column is not left with generic
+// "Rows/Columns/Values" labels while a plain column gets real axis names.
+['stackedColumn', 'stackedBar', 'pctColumn', 'stackedArea'].forEach(t => {
+  WELL_LAYOUTS[t] = [{ key: 'rows', label: 'X Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Y Axis' }];
+});
+WELL_LAYOUTS.radar = [{ key: 'rows', label: 'Axis' }, { key: 'cols', label: 'Legend' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.polarArea = [{ key: 'rows', label: 'Legend' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.treemap = [{ key: 'rows', label: 'Category' }, { key: 'cols', label: 'Details' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.waterfall = [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.funnel = [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.gauge = [{ key: 'values', label: 'Value' }];
+WELL_LAYOUTS.map = [{ key: 'rows', label: 'Location' }, { key: 'values', label: 'Size' }];
+
+/* Wells for the types the SVG engine added. The labels are the point: a well
+   called "Values" tells you nothing, where "Stages" on a funnel and "From" on
+   a Sankey say what the visual will do with what you drop there. */
+WELL_LAYOUTS.ring      = [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.sunburst  = [{ key: 'rows', label: 'Inner ring' }, { key: 'cols', label: 'Outer ring' }, { key: 'values', label: 'Values' }];
+WELL_LAYOUTS.heatmap   = [{ key: 'rows', label: 'Columns' }, { key: 'cols', label: 'Rows' }, { key: 'values', label: 'Value' }];
+WELL_LAYOUTS.sankey    = [{ key: 'rows', label: 'From' }, { key: 'cols', label: 'To' }, { key: 'values', label: 'Flow' }];
+WELL_LAYOUTS.candlestick = [{ key: 'rows', label: 'Period' }, { key: 'values', label: 'Open, High, Low, Close' }];
+WELL_LAYOUTS.pnl       = [{ key: 'rows', label: 'Period' }, { key: 'values', label: 'Value' }];
+WELL_LAYOUTS.live      = [{ key: 'rows', label: 'Period' }, { key: 'values', label: 'Value' }];
+// Funnel stages and waterfall steps are ordered, which is what distinguishes
+// them from a bar chart of the same numbers.
+WELL_LAYOUTS.funnel    = [{ key: 'rows', label: 'Stages (in order)' }, { key: 'values', label: 'Value' }];
+WELL_LAYOUTS.waterfall = [{ key: 'rows', label: 'Steps (in order)' }, { key: 'values', label: 'Change' }];
+
+function wellsFor(type) { return WELL_LAYOUTS[type] || [{ key: 'rows', label: 'Rows' }, { key: 'cols', label: 'Columns' }, { key: 'values', label: 'Values' }]; }
+
+function newPage(name) {
+  return {
+    id: 'page' + (reportPageSeq++), name: name || 'New Page', hidden: false,
+    visuals: [], pageFilters: {}, advFilters: {},
+  };
+}
+
+function currentPage() {
+  return reportPages.find(p => p.id === currentPageId) || null;
+}
+
+function initReportCanvas() {
+  if (!reportPages.length) {
+    reportPages = [newPage('Page 1')];
+    currentPageId = reportPages[0].id;
+  }
+  renderPagesList();
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+// ── Page CRUD ────────────────────────────────────────────────────────────
+function addReportPage() {
+  const page = newPage('Page ' + (reportPages.length + 1));
+  reportPages.push(page);
+  switchReportPage(page.id);
+}
+
+function switchReportPage(id) {
+  currentPageId = id;
+  selectedVisualIds = [];
+  renderPagesList();
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+function renameReportPage(id, name) {
+  const page = reportPages.find(p => p.id === id);
+  if (page && name && name.trim()) page.name = name.trim();
+  renderPagesList();
+}
+
+function duplicateReportPage(id) {
+  const page = reportPages.find(p => p.id === id);
+  if (!page) return;
+  const copy = JSON.parse(JSON.stringify(page));
+  copy.id = 'page' + (reportPageSeq++);
+  copy.name = page.name + ' copy';
+  copy.visuals.forEach(v => v.id = 'visual' + (reportVisualSeq++));
+  const idx = reportPages.indexOf(page);
+  reportPages.splice(idx + 1, 0, copy);
+  switchReportPage(copy.id);
+}
+
+function deleteReportPage(id) {
+  if (reportPages.length <= 1) { showToast('A report needs at least one page'); return; }
+  const idx = reportPages.findIndex(p => p.id === id);
+  if (idx === -1) return;
+  reportPages.splice(idx, 1);
+  if (currentPageId === id) switchReportPage(reportPages[Math.max(0, idx - 1)].id);
+  else renderPagesList();
+}
+
+function toggleReportPageHidden(id) {
+  const page = reportPages.find(p => p.id === id);
+  if (page) page.hidden = !page.hidden;
+  renderPagesList();
+}
+
+function moveReportPage(id, dir) {
+  const idx = reportPages.findIndex(p => p.id === id);
+  const target = idx + dir;
+  if (idx === -1 || target < 0 || target >= reportPages.length) return;
+  const [page] = reportPages.splice(idx, 1);
+  reportPages.splice(target, 0, page);
+  renderPagesList();
+}
+
+// ── Visual CRUD ──────────────────────────────────────────────────────────
+const DEFAULT_VISUAL_SIZE = {
+  card: [220, 120], kpi: [300, 150], slicer: [220, 240],
+  table: [460, 300], matrix: [460, 300],
+};
+
+function newVisualSpec(type, x, y) {
+  const [w, h] = DEFAULT_VISUAL_SIZE[type] || [400, 280];
+  return {
+    id: 'visual' + (reportVisualSeq++), type,
+    x: x != null ? x : 24, y: y != null ? y : 24, w, h, z: nextZIndex(),
+    title: (VISUAL_TYPES.find(t => t.id === type) || {}).label || type,
+    tableKey: currentTable,
+    rows: [], cols: [], values: [],
+    viz: JSON.parse(JSON.stringify(DEFAULT_VIZ)),
+    filters: {},
+    advFilters: {},        // Advanced / Top-N modes; Basic still lives in .filters
+    drillthrough: [],      // columns shown when drilling into a data point
+    fieldAliases: {},      // per-visual display names for dimension fields
+    analytics: { average: false, trend: false, target: null, referenceLine: null },
+    interactions: { crossFilter: true, drillDown: true },
+    slicerConfig: { field: null, mode: 'list' }, // only meaningful when type === 'slicer'
+  };
+}
+
+function nextZIndex() {
+  const page = currentPage();
+  if (!page || !page.visuals.length) return 1;
+  return Math.max(...page.visuals.map(v => v.z || 1)) + 1;
+}
+
+// No type argument means Table. A table renders something readable from any
+// field you give it, which is why it is the right thing to land on a blank
+// canvas — you can see your data immediately and retype the visual from the
+// gallery once you know what shape it is.
+function addReportVisual(type) {
+  const page = currentPage();
+  if (!page) return;
+  const v = newVisualSpec(type || 'table');
+  const spot = firstFreeSpot(page, v.w, v.h);
+  v.x = spot.x; v.y = spot.y;
+  page.visuals.push(v);
+  selectVisual(v.id);
+  closeAddVisualMenu();
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+// Cascading every new visual from the top-left buries the earlier ones. This
+// walks a coarse grid and takes the first cell that does not overlap anything
+// already placed, falling back to a cascade only when the page is full.
+function firstFreeSpot(page, w, h) {
+  const GAP = 16, COLS = 4;
+  const canvas = document.getElementById('reportCanvas');
+  const width = (canvas && canvas.clientWidth) || 1100;
+  const overlaps = (x, y) => page.visuals.some(o =>
+    x < o.x + o.w + GAP && x + w + GAP > o.x && y < o.y + o.h + GAP && y + h + GAP > o.y);
+
+  for (let row = 0; row < 12; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = GAP + col * (w + GAP);
+      const y = GAP + row * (h + GAP);
+      if (x + w > width && col > 0) break;
+      if (!overlaps(x, y)) return { x, y };
+    }
+  }
+  const n = page.visuals.length;
+  return { x: 24 + (n % 5) * 20, y: 24 + (n % 5) * 20 };
+}
+
+function findVisual(id) {
+  const page = currentPage();
+  return page ? page.visuals.find(v => v.id === id) : null;
+}
+
+function selectVisual(id, additive) {
+  if (additive) {
+    if (selectedVisualIds.includes(id)) selectedVisualIds = selectedVisualIds.filter(v => v !== id);
+    else selectedVisualIds.push(id);
+  } else {
+    selectedVisualIds = id ? [id] : [];
+  }
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+function deleteSelectedVisuals() {
+  const page = currentPage();
+  if (!page || !selectedVisualIds.length) return;
+  page.visuals = page.visuals.filter(v => !selectedVisualIds.includes(v.id));
+  selectedVisualIds = [];
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+function duplicateSelectedVisuals() {
+  const page = currentPage();
+  if (!page || !selectedVisualIds.length) return;
+  const copies = [];
+  selectedVisualIds.forEach(id => {
+    const v = findVisual(id);
+    if (!v) return;
+    const copy = JSON.parse(JSON.stringify(v));
+    copy.id = 'visual' + (reportVisualSeq++);
+    copy.x += 20; copy.y += 20; copy.z = nextZIndex();
+    page.visuals.push(copy);
+    copies.push(copy.id);
+  });
+  selectedVisualIds = copies;
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+function copySelectedVisuals() {
+  reportClipboard = selectedVisualIds.map(id => findVisual(id)).filter(Boolean).map(v => JSON.parse(JSON.stringify(v)));
+  if (reportClipboard.length) showToast(`Copied ${reportClipboard.length} visual${reportClipboard.length > 1 ? 's' : ''}`);
+}
+
+function pasteVisuals() {
+  const page = currentPage();
+  if (!page || !reportClipboard.length) return;
+  const pasted = reportClipboard.map(v => {
+    const copy = JSON.parse(JSON.stringify(v));
+    copy.id = 'visual' + (reportVisualSeq++);
+    copy.x += 24; copy.y += 24; copy.z = nextZIndex();
+    page.visuals.push(copy);
+    return copy.id;
+  });
+  selectedVisualIds = pasted;
+  renderReportCanvas();
+  renderPropertiesPanel();
+}
+
+function bringForward(id) {
+  const v = findVisual(id);
+  if (v) v.z = nextZIndex();
+  renderReportCanvas();
+}
+function sendBackward(id) {
+  const page = currentPage();
+  if (!page) return;
+  const v = findVisual(id);
+  if (!v) return;
+  const minZ = Math.min(...page.visuals.map(x => x.z || 1));
+  v.z = minZ - 1;
+  renderReportCanvas();
+}
+
+// ── Align / distribute (multi-select) ───────────────────────────────────
+function alignSelectedVisuals(edge) {
+  const visuals = selectedVisualIds.map(findVisual).filter(Boolean);
+  if (visuals.length < 2) return;
+  if (edge === 'left') { const x = Math.min(...visuals.map(v => v.x)); visuals.forEach(v => v.x = x); }
+  else if (edge === 'right') { const r = Math.max(...visuals.map(v => v.x + v.w)); visuals.forEach(v => v.x = r - v.w); }
+  else if (edge === 'top') { const y = Math.min(...visuals.map(v => v.y)); visuals.forEach(v => v.y = y); }
+  else if (edge === 'bottom') { const b = Math.max(...visuals.map(v => v.y + v.h)); visuals.forEach(v => v.y = b - v.h); }
+  else if (edge === 'centerH') { const cx = visuals.reduce((a, v) => a + v.x + v.w / 2, 0) / visuals.length; visuals.forEach(v => v.x = cx - v.w / 2); }
+  else if (edge === 'centerV') { const cy = visuals.reduce((a, v) => a + v.y + v.h / 2, 0) / visuals.length; visuals.forEach(v => v.y = cy - v.h / 2); }
+  renderReportCanvas();
+}
+
+function distributeSelectedVisuals(axis) {
+  const visuals = selectedVisualIds.map(findVisual).filter(Boolean);
+  if (visuals.length < 3) return;
+  if (axis === 'horizontal') {
+    visuals.sort((a, b) => a.x - b.x);
+    const first = visuals[0], last = visuals[visuals.length - 1];
+    const totalW = visuals.reduce((a, v) => a + v.w, 0);
+    const gap = (last.x + last.w - first.x - totalW) / (visuals.length - 1);
+    let cursor = first.x;
+    visuals.forEach(v => { v.x = cursor; cursor += v.w + gap; });
+  } else {
+    visuals.sort((a, b) => a.y - b.y);
+    const first = visuals[0], last = visuals[visuals.length - 1];
+    const totalH = visuals.reduce((a, v) => a + v.h, 0);
+    const gap = (last.y + last.h - first.y - totalH) / (visuals.length - 1);
+    let cursor = first.y;
+    visuals.forEach(v => { v.y = cursor; cursor += v.h + gap; });
+  }
+  renderReportCanvas();
+}
