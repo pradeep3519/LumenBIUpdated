@@ -70,8 +70,8 @@ for the next developer. **Low** is hygiene.
 | F8 | Medium | `workspaces.json` written in place; a crash mid-write would empty every membership | **Fixed** |
 | F9 | Medium | Test harness broken in several places (section 3) | **Fixed** |
 | F10 | Medium | `data/sessions/` not git-ignored: session files could be committed | **Fixed** |
-| F11 | Medium | `data/workspaces.json` (live workspace and membership state) is tracked in git, and the tests rewrite it | Open, needs a coordinated step (see section 6) |
-| F12 | Medium | Uploads are global: every user sees every upload and any user can delete any upload | Open |
+| F11 | Medium | `data/workspaces.json` (live workspace and membership state) is tracked in git, and the tests rewrite it | **Fixed** (untracked; backup steps in the commit message) |
+| F12 | Medium | Uploads are global: every user sees every upload and any user can delete any upload | **Fixed** (uploads belong to a workspace) |
 | F13 | Medium | Session cookie has no `secure` flag and the app has no `trust proxy` setting, so it is not ready to sit behind an HTTPS reverse proxy | **Fixed** (settings added, off by default) |
 | F14 | Low | `public/js/Test governance ui.js`: an old copy of a test, served to browsers | **Fixed** (removed) |
 | F15 | Low | `Claude outputs/` holds a generated PDF committed to the repo | Open, left in place |
@@ -79,6 +79,8 @@ for the next developer. **Low** is hygiene.
 | F17 | Low | `cors()` with default options on a same-origin app. Not exploitable as configured (no credentials allowed), but unnecessary | Open |
 | F18 | High | "Create report" asked to discard unsaved changes after a mere table switch, depending on timing; the cause of an intermittent e2e failure | **Fixed** |
 | F19 | Low | The three UI fonts were named in the tokens but never loaded | **Fixed** (self-hosted) |
+| F20 | Medium | Tables pulled from Power BI are global, as uploads were before F12 | Open |
+| F21 | High | `/api/compute/join` and `/pivot` let any signed-in user have the Python sidecar read any table with the app's own access | **Fixed** (keys checked before the request leaves) |
 
 ### F1. Report read bypass through the legacy route
 
@@ -174,6 +176,49 @@ what a new report clears (`NEW_REPORT_CLEARS`); the page-leave warning still
 compares everything. `scripts/e2e-new-report-guard.js` fails on the old
 code and passes on the new.
 
+### F12 and F21. Uploads belong to a workspace
+
+The owner chose workspace scope (2026-12-21). An upload now records the
+workspace it was uploaded into, and `services/tableAccess.js` decides
+access from that:
+
+- Members of the workspace (any role) see it in the table list and can
+  read its rows. Contributors and admins can upload into it and delete
+  from it. System admins can do everything.
+- Anyone else gets "Unknown table" from `/api/data` and `/api/fields`, and
+  404 on delete, exactly as for a table that does not exist. The default
+  table offered to them is never someone else's upload.
+- Deleting a workspace deletes its uploads, as it already deleted its
+  reports.
+- Viewers are not offered the Upload menu item (same `ws-readonly` rule
+  that hides Save and Publish).
+- The table list still shows uploads from every workspace the person
+  belongs to, labelled with the workspace, rather than only the current
+  one. Narrowing it to the current workspace is a UI choice that can be
+  made later; access is already enforced.
+
+Start-up migration: uploads that predate this are placed where they are
+used. If saved reports in exactly one workspace refer to the upload, it
+goes there; otherwise it goes to "General" (or the oldest workspace). Each
+move is logged.
+
+While doing this, `/api/compute/join` and `/api/compute/pivot` turned out
+to be a side door (F21): they pass table keys to the Python sidecar, which
+reads rows back with the service secret. They now check every key first,
+and refuse SQL tables for people signed in with their own SQL login, since
+the sidecar would read those on the shared account. The frontend does not
+call these routes today.
+
+`scripts/test-upload-scope.js` (30 checks, including the migration in an
+isolated process) and `scripts/e2e-upload-scope.js` (9 browser checks).
+
+### F11. `workspaces.json` no longer tracked
+
+Untracked in its own commit, whose message carries the backup-and-restore
+steps. The sample server now creates the default "General" workspace at
+start-up like `server.js` does; it had been getting one from the
+committed file.
+
 ### F7 and F8. Workspace store
 
 Deleting a workspace now deletes its reports under the report store's file
@@ -199,13 +244,9 @@ temp file and rename, the same way `routes/reports.js` already did.
 
 In priority order:
 
-1. **F11, live data in git.** `git rm --cached data/workspaces.json` plus a
-   `.gitignore` entry is the fix, but pulling that commit **deletes the file
-   in every existing checkout**, which wipes workspaces and memberships on
-   any machine running from a clone. Do it with a release note: back up the
-   file, pull, restore it. Not done on this branch for that reason.
-2. **F12, upload ownership.** Scope uploads to a workspace or owner, and
-   restrict delete to the owner or an admin.
+1. **F20, Power BI tables.** Same treatment as uploads, if wanted.
+2. **Upload picker scope.** Optionally show only the current workspace's
+   uploads in the table picker.
 3. **UI/UX phase.** Fonts are now loaded (F19). `CLAUDE.md` records the
    remaining gaps per workspace.
 4. **Performance.** `docs/volume-spike-findings.md` has real measurements up

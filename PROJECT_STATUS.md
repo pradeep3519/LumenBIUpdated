@@ -9,17 +9,21 @@ from "Next action".
 - Commit 1: stability and security pass (F1 to F10, F14).
 - Commit 2: proxy/HTTPS settings (F13), self-hosted fonts (F19), Create
   report prompt fix (F18).
+- Commit 3: stop tracking `data/workspaces.json` (F11). **Back the file up
+  before pulling it**; the commit message has the steps.
+- Commit 4: uploads belong to a workspace (F12), compute side door closed
+  (F21).
 
 ## Phase progress
 
 | Phase | State |
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
-| 2. Stabilisation | Critical and high findings fixed. Open: F11, F12 (need an owner decision) |
+| 2. Stabilisation | All critical and high findings fixed. Open: F20 (Power BI tables) and low-severity hygiene |
 | 3. UI/UX | Started: fonts load for the first time. Nothing else yet |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
 | 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
-| 6. Security and cloud readiness | F1 to F5 and F13 done. F12 open |
+| 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done. F20 open |
 
 ## Completed on this branch
 
@@ -38,6 +42,9 @@ from "Next action".
 - Fonts self-hosted under `public/css/fonts/` (F19).
 - Create report no longer prompts after a mere table switch (F18). This was
   the intermittent e2e failure.
+- `data/workspaces.json` untracked (F11).
+- Uploads scoped to workspaces, with a start-up migration for old ones (F12).
+- Compute routes check table access before calling the sidecar (F21).
 
 ## Files changed
 
@@ -49,13 +56,12 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 `public/js/team-features.js`, `scripts/test-proxy-settings.js`,
 `scripts/e2e-new-report-guard.js`, `package.json`, docs.
 
-## Test results (2026-12-21)
+## Test results (2026-12-21, after commit 4)
 
 | Command | Result |
 |---|---|
-| 12 Node suites (all except governance), run one by one | Pass |
-| `test:governance` | Passed on a clean data folder at commit 1. On commit 2 it failed 3 checks on a test data folder polluted by an earlier run (old reports left under a reused workspace id, the F11 hazard). Not re-run clean: nothing in commit 2 touches workspace or report routes |
-| `npm run e2e` against `npm run start:sample` | Pass, 3 runs in a row, 7 suites |
+| `npm test` | Pass. 14 suites |
+| `npm run e2e` against `npm run start:sample` | Pass. 8 suites |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -65,10 +71,7 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Known issues still open
 
-- F11: `data/workspaces.json` is live state tracked in git. Untracking it
-  deletes it from every clone on the next pull. Waiting on the owner.
-- F12: uploads are visible to and deletable by every user. Waiting on the
-  owner to choose workspace-scoped or owner-only.
+- F20: tables pulled from Power BI are visible to every user.
 - Deployment details unknown (plain HTTP or behind a proxy). If behind an
   HTTPS proxy, set `TRUST_PROXY=1` and `COOKIE_SECURE=true` in `.env`.
 - F15, F16, F17: hygiene items listed in `docs/AUDIT.md`.
@@ -82,12 +85,15 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
   design). Only SQL-login sessions moved to their own connection.
 - Login throttle is in memory. A shared store is only worth it once there is
   more than one server instance.
-- Did not untrack `data/workspaces.json` on this branch (see F11).
+- Untracked `data/workspaces.json` in its own commit with backup steps, at
+  the owner's request (F11).
+- Uploads are scoped to workspaces (owner's choice over owner-only). The
+  picker lists uploads from all of a person's workspaces, labelled.
 - No framework or backend migration. Reasoning in `docs/AUDIT.md` section 6.
 
 ## Next action
 
-1. Owner decisions: F11 (untrack `workspaces.json`) and F12 (upload scope).
+1. F20: scope Power BI tables the same way, if the owner wants it.
 2. UI/UX phase, one workspace per step as `CLAUDE.md` requires.
 3. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).

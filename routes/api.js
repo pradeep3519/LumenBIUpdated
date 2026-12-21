@@ -17,6 +17,7 @@ const cache = require('../services/cache');
 const userPools = require('../services/userPools');
 const tablePermissions = require('../services/tablePermissions');
 const { connectionFor, isPermissionError } = require('../services/connectionFor');
+const tableAccess = require('../services/tableAccess');
 
 const CACHE_MS = 60 * 1000;
 const MAX_RAW_ROWS = Math.max(1, parseInt(process.env.MAX_RAW_ROWS || '50000', 10));
@@ -59,8 +60,10 @@ async function loadSqlTable(table, conn) {
 // branches ultimately answer the same question — "what columns does this
 // table have, and which are measures" — from the SAME metadata store; only
 // where the row DATA itself lives (SQL Server vs. a parsed upload) differs.
-async function resolveTable(key, getConn) {
+async function resolveTable(key, getConn, user) {
   if (!key) return null;
+  // An upload outside this person's workspaces is answered as unknown.
+  if (!tableAccess.canReadTable(key, user)) return null;
   const meta = await metadataStore.getTable(key);
   if (!meta || !meta.isEnabled) return null;
   const { numeric, dimensions } = metadataStore.tableToPublicShape(meta);
@@ -89,7 +92,9 @@ router.get('/api/tables', async (req, res) => {
     const tables = await metadataStore.listPublicTables();
     const describe = t => {
       if (t.source === 'sql') return `[${t.schemaName}].[${t.objectName}]`;
-      if (t.source === 'upload') return `Uploaded by ${t.uploadedBy || 'unknown'}`;
+      if (t.source === 'upload') {
+        return `Uploaded by ${t.uploadedBy || 'unknown'}` + (t.workspaceName ? ` to ${t.workspaceName}` : '');
+      }
       return 'Built-in sample data';
     };
     const rowCountFor = t => {
@@ -109,7 +114,8 @@ router.get('/api/tables', async (req, res) => {
     // being shown doors that won't open.
     const userPool = userPools.getPoolForSession(req.sessionID);
     const identity = req.session && req.session.user && req.session.user.username;
-    const perms = await tablePermissions.filterTablesForUser(tables, userPool, identity);
+    const visible = tableAccess.filterTables(tables, req.session && req.session.user);
+    const perms = await tablePermissions.filterTablesForUser(visible, userPool, identity);
 
     const withCounts = perms.tables.map(t => ({
       ...t,
@@ -128,7 +134,9 @@ router.get('/api/tables', async (req, res) => {
 
     res.json({
       tables: withCounts,
-      defaultTable: await getDefaultKey(),
+      // From the list this person can see, so it never names an upload in
+      // someone else's workspace.
+      defaultTable: withCounts.length ? withCounts[0].key : null,
       backend: metadataStore.getBackendName(),
       database: env.db.database || null,
       server: env.db.server || null,
@@ -160,7 +168,7 @@ router.get('/api/data', async (req, res) => {
   try {
     // The connection is only opened for SQL tables; uploads and sample data
     // never touch SQL Server.
-    const table = await resolveTable(key, () => connectionFor(req));
+    const table = await resolveTable(key, () => connectionFor(req), req.session && req.session.user);
     if (!table) return res.status(404).json({ error: `Unknown table "${key}".` });
     const requested = Math.min(parseInt(req.query.limit, 10) || MAX_RAW_ROWS, MAX_RAW_ROWS);
     const hasMore = table.rows.length > requested;
@@ -190,7 +198,9 @@ router.get('/api/fields', async (req, res) => {
   const key = req.query.table || await getDefaultKey();
   try {
     const meta = await metadataStore.getTable(key);
-    if (!meta || !meta.isEnabled) return res.status(404).json({ error: `Unknown table "${key}".` });
+    if (!meta || !meta.isEnabled || !tableAccess.canReadTable(key, req.session && req.session.user)) {
+      return res.status(404).json({ error: `Unknown table "${key}".` });
+    }
     const shape = metadataStore.tableToPublicShape(meta);
     res.json({ table: key, numeric: shape.numeric, dimensions: shape.dimensions });
   } catch (e) {

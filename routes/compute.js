@@ -13,8 +13,35 @@
 const express = require('express');
 const { env } = require('../config/env');
 
+const tableAccess = require('../services/tableAccess');
+const userPools = require('../services/userPools');
+
 const router = express.Router();
 const TIMEOUT_MS = 20000;
+
+/* The sidecar reads rows back through /internal/data with the service
+   secret, which is the app's own access: every upload and the shared SQL
+   account. So the check has to happen here, before the request leaves.
+   Every table key in the request must be one this person could read
+   directly. A person signed in with their own SQL login is refused SQL
+   tables outright, because the sidecar would read them on the shared
+   account and step around that login's permissions. */
+function tableKeysIn(path, body) {
+  if (path === '/pivot') return [body && body.table];
+  return ((body && body.relationships) || []).flatMap(r => [r && r.fromTable, r && r.toTable]);
+}
+
+function refusal(req, path) {
+  const user = req.session && req.session.user;
+  for (const key of tableKeysIn(path, req.body)) {
+    if (!key) continue;
+    if (!tableAccess.canReadTable(key, user)) return { status: 404, error: `Unknown table "${key}".` };
+    if (String(key).startsWith('sql:') && userPools.hasPool(req.sessionID)) {
+      return { status: 403, error: 'The compute service reads SQL tables on the shared account, so it is not used for people signed in with their own SQL login. The browser engine handles this instead.' };
+    }
+  }
+  return null;
+}
 
 async function callSidecar(path, body) {
   const controller = new AbortController();
@@ -50,6 +77,8 @@ router.get('/api/compute/health', async (req, res) => {
 });
 
 router.post('/api/compute/join', async (req, res) => {
+  const refused = refusal(req, '/join');
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   try {
     res.json(await callSidecar('/join', req.body));
   } catch (e) {
@@ -58,6 +87,8 @@ router.post('/api/compute/join', async (req, res) => {
 });
 
 router.post('/api/compute/pivot', async (req, res) => {
+  const refused = refusal(req, '/pivot');
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   try {
     res.json(await callSidecar('/pivot', req.body));
   } catch (e) {

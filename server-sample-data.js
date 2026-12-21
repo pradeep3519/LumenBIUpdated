@@ -32,6 +32,7 @@ try {
   const admin = (all.find(u => u.role === 'admin') || all[0] || {}).username;
   const created = require('./services/workspaces').ensureDefaultWorkspace(all.map(u => u.username), admin, false);
   if (created) console.log(`Created default workspace "${created.name}" for ${admin || 'system'}.\n`);
+  require('./services/tableAccess').migrateUnassignedUploads();
 } catch (e) {
   console.error('[workspaces] setup failed:', e.message);
 }

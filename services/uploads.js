@@ -10,6 +10,9 @@
 
    Parsed rows are cached in memory AND written to disk (data/uploads/*.json)
    so an upload survives a server restart without re-uploading.
+
+   Every upload belongs to one workspace (`workspaceId`), like a report.
+   Who may see, use or delete it is decided in services/tableAccess.js.
    =========================================================================== */
 
 const fs = require('fs');
@@ -110,7 +113,7 @@ function persist(key) {
   fs.writeFileSync(path.join(env.uploadsDir, `${key}.json`), JSON.stringify(registry[key]));
 }
 
-async function addUpload({ buffer, originalName, uploadedBy }) {
+async function addUpload({ buffer, originalName, uploadedBy, workspaceId }) {
   const rows = await parseBuffer(buffer, originalName);
   if (!rows.length) throw new Error('That file has no rows once parsed.');
   const { numeric, dimensions } = inferColumnTypes(rows);
@@ -127,6 +130,7 @@ async function addUpload({ buffer, originalName, uploadedBy }) {
     dimensions,
     uploadedAt: new Date().toISOString(),
     uploadedBy: uploadedBy || 'unknown',
+    workspaceId: workspaceId || null,
   };
   persist(key);
   await metadataStore.registerUpload({
@@ -164,8 +168,22 @@ async function reconcileWithMetadataStore() {
 function listUploads() {
   return Object.values(registry).map(u => ({
     key: u.key, label: u.label, rowCount: u.rows.length,
-    uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy,
+    uploadedAt: u.uploadedAt, uploadedBy: u.uploadedBy, workspaceId: u.workspaceId || null,
   }));
+}
+
+function setUploadWorkspace(key, workspaceId) {
+  if (!registry[key]) return false;
+  registry[key].workspaceId = workspaceId;
+  persist(key);
+  return true;
+}
+
+// Deleting a workspace deletes its uploads, as it does its reports.
+async function removeUploadsInWorkspace(workspaceId) {
+  const doomed = Object.values(registry).filter(u => u.workspaceId === workspaceId).map(u => u.key);
+  for (const key of doomed) await removeUpload(key);
+  return doomed.length;
 }
 
 function getUpload(key) {
@@ -174,4 +192,7 @@ function getUpload(key) {
 
 loadFromDisk();
 
-module.exports = { addUpload, removeUpload, listUploads, getUpload, reconcileWithMetadataStore };
+module.exports = {
+  addUpload, removeUpload, listUploads, getUpload, reconcileWithMetadataStore,
+  setUploadWorkspace, removeUploadsInWorkspace,
+};

@@ -61,16 +61,25 @@ function initUploadUI() {
   input.addEventListener('change', async () => {
     const file = input.files[0];
     if (!file) return;
+    // An upload belongs to a workspace, like a report: its members see it.
+    const workspaceId = typeof currentWorkspaceId !== 'undefined' ? currentWorkspaceId : null;
+    if (!workspaceId) {
+      showToast('Pick a workspace before uploading. The file will be shared with that workspace.', 'warn');
+      input.value = '';
+      return;
+    }
     btn.disabled = true;
     const original = btn.innerHTML;
     btn.textContent = 'Uploading…';
     try {
       const formData = new FormData();
+      formData.append('workspaceId', workspaceId);
       formData.append('file', file);
       const res = await fetch('/api/uploads', { method: 'POST', body: formData });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Upload failed.');
-      showToast(`Uploaded "${file.name}" — ${json.rowCount} rows`, 'ok');
+      const wsName = (typeof currentWorkspace === 'function' && currentWorkspace()) ? currentWorkspace().name : '';
+      showToast(`Uploaded "${file.name}" — ${json.rowCount} rows${wsName ? ', shared with ' + wsName : ''}`, 'ok');
       await loadTableList();
       currentTable = json.key;
       await boot();

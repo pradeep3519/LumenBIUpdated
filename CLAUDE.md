@@ -106,6 +106,13 @@ gets implemented. It applies to every phase after Phase 0.
   `services/connectionFor.js`.** Never call `getPool()` from a route that
   runs a query for a user: it is the shared service account and ignores the
   person's own SQL permissions. `scripts/test-sql-routes.js` checks this.
+- **Uploads belong to a workspace.** Any route that reads rows for a table
+  key must check `tableAccess.canReadTable(key, user)`
+  (`services/tableAccess.js`) and answer "Unknown table" when it fails.
+  That includes anything handing keys to the Python sidecar, which reads
+  with the app's own access. `scripts/test-upload-scope.js` covers it.
+- **`data/workspaces.json` is not in git** (live state). Fresh installs and
+  sample mode create a "General" workspace at start-up.
 - **"Create report" only checks what a new report clears**
   (`NEW_REPORT_CLEARS` in `team-features.js`). If `newReport()` starts
   clearing something else, add the key there too, or unsaved work is

@@ -67,6 +67,9 @@ try {
       ? `\u2139\uFE0F  Upgraded to workspaces: created "${created.name}", moved ${moved} existing report(s) into it, and kept everyone's existing access.\n`
       : `\u2139\uFE0F  Created default workspace "${created.name}". Only ${admin} has access \u2014 grant others from Workspaces & access.\n`);
   }
+  // Uploads from before they belonged to a workspace are placed where they
+  // are used (see services/tableAccess.js). Logs each one it moves.
+  require('./services/tableAccess').migrateUnassignedUploads();
 } catch (e) {
   console.error('[workspaces] setup failed:', e.message);
 }
