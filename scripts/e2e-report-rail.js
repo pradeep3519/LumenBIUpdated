@@ -46,8 +46,9 @@ const check = (label, cond, detail) => {
   });
   await page.waitForTimeout(1500);
 
-  // Land on the Report workspace.
-  await page.evaluate(() => lmGoto('report'));
+  // Land on the Report workspace, on a new report. Start-up may have opened
+  // the most recently saved one, and every check below assumes an empty page.
+  await page.evaluate(() => { lmGoto('report'); newReport({ quiet: true }); });
   await page.waitForTimeout(1200);
   consoleErrors.length = 0;   // discard the failed SQL probes from start-up
 

@@ -14,6 +14,11 @@
 // unless a key is given, selects it through the real <select>, and resolves
 // with its key once its rows are in.
 async function selectTableAndWait(page, key, { timeout = 30000 } = {}) {
+  // Start-up first. It may load the most recently saved report, which sets
+  // the active table itself; a switch made before that lands is undone by
+  // it. Start-up records its "nothing unsaved yet" baseline when it is done.
+  await page.waitForFunction(() => typeof lastSavedSnapshotJSON !== 'undefined' && lastSavedSnapshotJSON !== null,
+    null, { timeout });
   const chosen = await page.evaluate(k => {
     const sel = document.getElementById('tableSelect');
     let value = k;
