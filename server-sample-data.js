@@ -23,6 +23,18 @@ if (envProblems.length) {
   envProblems.forEach(p => console.log('   • ' + p));
   console.log('');
 }
+// Same start-up step server.js runs: a fresh install gets one "General"
+// workspace owned by the first admin, so there is somewhere to save a report.
+// Until 2026-12-21 sample mode got that workspace from data/workspaces.json
+// being committed to git; that file is live state and is no longer tracked.
+try {
+  const all = require('./services/users').listUsernames();
+  const admin = (all.find(u => u.role === 'admin') || all[0] || {}).username;
+  const created = require('./services/workspaces').ensureDefaultWorkspace(all.map(u => u.username), admin, false);
+  if (created) console.log(`Created default workspace "${created.name}" for ${admin || 'system'}.\n`);
+} catch (e) {
+  console.error('[workspaces] setup failed:', e.message);
+}
 if (!hasAnyUsers()) {
   console.log('⚠️  No users are set up yet. Nobody can log in until you run:  npm run adduser\n');
 }
