@@ -633,8 +633,8 @@ function buildModelCard(card) {
   head.className = 'mdl-card2-head';
   const name = document.createElement('span');
   name.className = 'mdl-card2-name';
-  name.textContent = card.table;
-  name.title = 'Click for table properties';
+  name.textContent = mdlName(card.table);
+  name.title = `${card.table} \u2014 click for table properties`;
   name.addEventListener('mousedown', e => e.stopPropagation());
   name.addEventListener('click', e => {
     e.stopPropagation();
@@ -674,7 +674,8 @@ function buildModelCard(card) {
     const isLinking = linkFromCol && linkFromCol.table === card.table && linkFromCol.col === c;
     const isColSelected = selectedColumnForProps && selectedColumnForProps.table === card.table && selectedColumnForProps.col === c;
     d.className = (isLinking ? 'linking-from ' : '') + (isColSelected ? 'col-props-selected ' : '') + (joinCols.has(c) ? 'keycol' : (isNum ? 'numcol' : ''));
-    d.textContent = (joinCols.has(c) ? '\ud83d\udd11 ' : (isNum ? '# ' : 'A ')) + c;
+    // The key marker is the registry icon, not an emoji (see CLAUDE.md).
+    d.innerHTML = (joinCols.has(c) ? icon('key', { size: 11 }) + ' ' : (isNum ? '# ' : 'A ')) + escHtml(c);
     d.title = 'Click to link this column to a column on another table \u2014 right-click for column properties';
     d.addEventListener('click', e => { e.stopPropagation(); handleColumnClick(card.table, c); });
     d.addEventListener('contextmenu', e => {
@@ -779,12 +780,12 @@ function startNewRelationshipFlow() {
     <h3 style="margin-bottom:12px;">New relationship</h3>
     <div class="rpt-props-label">From table / column</div>
     <div style="display:flex;gap:6px;margin-bottom:10px;">
-      <select class="chart-type-select" id="nrFromTable" style="flex:1;">${tables.map(t => `<option value="${escAttr(t)}">${escHtml(t)}</option>`).join('')}</select>
+      <select class="chart-type-select" id="nrFromTable" style="flex:1;">${tables.map(t => `<option value="${escAttr(t)}">${escHtml(mdlName(t))}</option>`).join('')}</select>
       <select class="chart-type-select" id="nrFromCol" style="flex:1;"></select>
     </div>
     <div class="rpt-props-label">To table / column</div>
     <div style="display:flex;gap:6px;margin-bottom:16px;">
-      <select class="chart-type-select" id="nrToTable" style="flex:1;">${tables.map(t => `<option value="${escAttr(t)}" ${t === tables[1] ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select>
+      <select class="chart-type-select" id="nrToTable" style="flex:1;">${tables.map(t => `<option value="${escAttr(t)}" ${t === tables[1] ? 'selected' : ''}>${escHtml(mdlName(t))}</option>`).join('')}</select>
       <select class="chart-type-select" id="nrToCol" style="flex:1;"></select>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -832,17 +833,17 @@ async function validateModel() {
       const L = await fetchTableForModel(rel.fromTable), R = await fetchTableForModel(rel.toTable);
       const a = analyseJoin(L.rows, R.rows, rel.clauses);
       if (a.matchPct === 0) {
-        issues.push({ level: 'error', text: `${rel.fromTable} \u2194 ${rel.toTable}: nothing matches on ${rel.clauses.map(c => c.fromCol).join(', ')}.` });
+        issues.push({ level: 'error', text: `${mdlName(rel.fromTable)} \u2194 ${mdlName(rel.toTable)}: nothing matches on ${rel.clauses.map(c => c.fromCol).join(', ')}.` });
       } else if (a.cardinality === 'many-to-many') {
-        issues.push({ level: 'warn', text: `${rel.fromTable} \u2194 ${rel.toTable}: many-to-many \u2014 consider a bridge table.` });
+        issues.push({ level: 'warn', text: `${mdlName(rel.fromTable)} \u2194 ${mdlName(rel.toTable)}: many-to-many \u2014 consider a bridge table.` });
       }
     } catch (e) {
-      issues.push({ level: 'error', text: `${rel.fromTable} \u2194 ${rel.toTable}: could not check \u2014 ${e.message}` });
+      issues.push({ level: 'error', text: `${mdlName(rel.fromTable)} \u2194 ${mdlName(rel.toTable)}: could not check \u2014 ${e.message}` });
     }
   }
   modelCards.forEach(c => {
     if (!c.isBridge && !connected.has(c.table) && modelCards.length > 1) {
-      issues.push({ level: 'warn', text: `${c.table} isn't connected to anything else on the canvas.` });
+      issues.push({ level: 'warn', text: `${mdlName(c.table)} isn't connected to anything else on the canvas.` });
     }
   });
   // Ambiguous path: two tables reachable from each other via more than one
@@ -864,7 +865,7 @@ async function validateModel() {
         if (last === end && path.length > 1) { pathCount++; continue; }
         (adj[last] || []).forEach(n => { if (!path.includes(n)) stack.push([...path, n]); });
       }
-      if (pathCount > 1) issues.push({ level: 'warn', text: `More than one path connects ${start} and ${end} \u2014 aggregations through them may be ambiguous.` });
+      if (pathCount > 1) issues.push({ level: 'warn', text: `More than one path connects ${mdlName(start)} and ${mdlName(end)} \u2014 aggregations through them may be ambiguous.` });
     });
   });
 
@@ -901,7 +902,8 @@ function renderTablePropertiesPanel(host) {
 
   host.innerHTML = `
     <div class="rpt-props-label">Table</div>
-    <div style="font-size:13px;font-weight:600;margin-bottom:12px;font-family:var(--font-mono);">${escHtml(key)}</div>
+    <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${escHtml(mdlName(key))}</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:12px;font-family:var(--font-mono);">${escHtml(key)}</div>
 
     <div class="rpt-props-section">
       <div class="rpt-props-label">Description</div>
@@ -936,7 +938,7 @@ function renderColumnPropertiesPanel(host) {
   host.innerHTML = `
     <div class="rpt-props-label">Column</div>
     <div style="font-size:13px;font-weight:600;margin-bottom:2px;font-family:var(--font-mono);">${escHtml(sel.col)}</div>
-    <div class="model-hint" style="margin:0 0 12px;">${escHtml(sel.table)}${usedInJoin ? ' \u00b7 \ud83d\udd11 used as a relationship key' : ''}</div>
+    <div class="model-hint" style="margin:0 0 12px;">${escHtml(mdlName(sel.table))}${usedInJoin ? ' \u00b7 ' + icon('key', { size: 11 }) + ' used as a relationship key' : ''}</div>
 
     <div class="rpt-props-section">
       <div class="rpt-props-label">Data type</div>
@@ -986,9 +988,11 @@ function renderJoinEditor() {
   if (!rel) {
     if (selectedColumnForProps) { renderColumnPropertiesPanel(host); return; }
     if (selectedTableForProps) { renderTablePropertiesPanel(host); return; }
+    // mdl-editor-idle marks "nothing to show". Below 1280px that is what
+    // lets the panel get out of the canvas's way (see watchModelEditor).
     host.innerHTML = modelCards.length
-      ? '<div class="mdl-editor-empty">Select a table, column, or connector to see its properties.</div>'
-      : '';
+      ? '<div class="mdl-editor-empty mdl-editor-idle">Select a table, column, or connector to see its properties.</div>'
+      : '<div class="mdl-editor-empty mdl-editor-idle">Add tables from the Model Explorer, then select a table, column, or connector to see its properties.</div>';
     return;
   }
 
@@ -996,9 +1000,9 @@ function renderJoinEditor() {
 
   const head = document.createElement('div');
   head.className = 'join-head';
-  head.innerHTML = `<span class="rel-tbl">${escHtml(rel.fromTable)}</span>
+  head.innerHTML = `<span class="rel-tbl">${escHtml(mdlName(rel.fromTable))}</span>
     <span class="rel-arrow">\u2194</span>
-    <span class="rel-tbl">${escHtml(rel.toTable)}</span>`;
+    <span class="rel-tbl">${escHtml(mdlName(rel.toTable))}</span>`;
   const activeToggle = document.createElement('button');
   activeToggle.className = 'btn btn-ghost btn-sm';
   const isActive = rel.active !== false;
@@ -1048,7 +1052,7 @@ function renderJoinEditor() {
   clauseWrap.className = 'join-clauses';
   const hdr = document.createElement('div');
   hdr.className = 'join-clause-hdr';
-  hdr.innerHTML = `<span>${escHtml(rel.fromTable)}</span><span></span><span>${escHtml(rel.toTable)}</span><span></span>`;
+  hdr.innerHTML = `<span>${escHtml(mdlName(rel.fromTable))}</span><span></span><span>${escHtml(mdlName(rel.toTable))}</span><span></span>`;
   clauseWrap.appendChild(hdr);
 
   rel.clauses.forEach((cl, i) => {
@@ -1127,9 +1131,9 @@ async function refreshJoinDiagnostics() {
         advice = 'Nothing matches on these columns. Check you have picked the right key \u2014 differences in case or trailing spaces will also prevent a match.';
       } else if (a.matchPct < 60) {
         cls = 'rel-badge warn';
-        advice = `Only ${pct}% of ${rel.fromTable} rows find a match. A left join keeps the rest with blanks; an inner join drops them.`;
+        advice = `Only ${pct}% of ${mdlName(rel.fromTable)} rows find a match. A left join keeps the rest with blanks; an inner join drops them.`;
       } else {
-        advice = `${pct}% of ${rel.fromTable} rows match. This looks like a sound key.`;
+        advice = `${pct}% of ${mdlName(rel.fromTable)} rows match. This looks like a sound key.`;
       }
       let warn = '';
       if (a.cardinality === 'many-to-many') {
@@ -1224,17 +1228,31 @@ function explorerSection(key, label, count, bodyEl, onAdd) {
   return section;
 }
 
+// What a table is called on screen. Keys (sample:FundPerformance) are the
+// stored identity and never change; people see the same name DAX uses, so a
+// table reads the same on the canvas as it does in a formula. daxTableNames()
+// also settles two tables wanting the same label.
+function mdlName(key) {
+  if (typeof daxTableNames === 'function') {
+    const n = daxTableNames().byKey[key];
+    if (n) return n;
+  }
+  const t = (typeof availableTables !== 'undefined' ? availableTables : []).find(x => x.key === key);
+  return (t && t.label) || String(key || '');
+}
+
 function buildTablesSection(q) {
   const body = document.createElement('div');
   body.className = 'mdl-explorer-body';
   body.id = 'modelTableList';
-  const filtered = availableTables.filter(t => t.key.toLowerCase().includes(q));
+  const filtered = availableTables.filter(t => t.key.toLowerCase().includes(q) || mdlName(t.key).toLowerCase().includes(q));
   if (!filtered.length) { body.innerHTML = `<div class="mdl-explorer-empty">${availableTables.length ? 'No match.' : 'No tables available.'}</div>`; return body; }
   filtered.forEach(t => {
     const item = document.createElement('div');
     item.className = 'mdl-tbl-item' + (modelCards.some(c => c.table === t.key) ? ' used' : '');
     item.draggable = true;
-    item.innerHTML = `<span class="mdl-tbl-name">${escHtml(t.key)}</span><span class="mdl-tbl-rows">${t.rowCount}</span>`;
+    item.title = t.key;
+    item.innerHTML = `<span class="mdl-tbl-name">${escHtml(mdlName(t.key))}</span><span class="mdl-tbl-rows">${t.rowCount}</span>`;
     item.addEventListener('click', () => addModelCard(t.key));
     item.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 'modeltable:' + t.key); });
     body.appendChild(item);
@@ -1330,7 +1348,7 @@ function buildRolesSection(q) {
     const item = document.createElement('div');
     item.className = 'mdl-explorer-item';
     item.title = `${r.table}${r.field ? ' \u00b7 ' + r.field : ''}`;
-    item.innerHTML = `<span class="item-icon">\ud83d\udee1</span><span>${escHtml(r.name)}</span><span class="item-del">\u00d7</span>`;
+    item.innerHTML = `<span class="item-icon">${icon('shield', { size: 12 })}</span><span>${escHtml(r.name)}</span><span class="item-del">\u00d7</span>`;
     item.querySelector('.item-del').addEventListener('click', e => { e.stopPropagation(); deleteModelRole(r.id); });
     body.appendChild(item);
   });
@@ -1384,7 +1402,42 @@ function autoArrangeModel() {
   renderModelCanvas();
 }
 
+// Clears whatever the properties panel is showing.
+function clearModelSelection() {
+  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
+  renderModelCanvas(); renderJoinEditor();
+}
+
+// Below 1280px the properties panel is a drawer: hidden while it has nothing
+// to show (so the canvas gets the width), sliding in when something is
+// selected or validated. Before this it was a fixed 300px column at every
+// width, blank until a table was added, and at 1024px it left the canvas
+// 540px. Decided by observing the panel, not by each render path, so every
+// way of filling it (table, column, relationship, validation) behaves alike.
+function watchModelEditor() {
+  const host = document.getElementById('joinEditor');
+  if (!host || host.dataset.watched) return;
+  host.dataset.watched = '1';
+  const update = () => {
+    const shown = [...host.children].filter(c => !c.classList.contains('mdl-editor-close'));
+    host.classList.toggle('has-content', shown.length > 0 && !host.querySelector('.mdl-editor-idle'));
+    if (!host.querySelector(':scope > .mdl-editor-close')) {
+      const close = document.createElement('button');
+      close.className = 'mdl-editor-close';
+      close.type = 'button';
+      close.title = 'Close';
+      close.setAttribute('aria-label', 'Close properties');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', clearModelSelection);
+      host.insertBefore(close, host.firstChild);
+    }
+  };
+  new MutationObserver(update).observe(host, { childList: true });
+  update();
+}
+
 function initModelToolbar() {
+  watchModelEditor();
   const zoomIn = document.getElementById('mdlZoomIn');
   const zoomOut = document.getElementById('mdlZoomOut');
   const fitView = document.getElementById('mdlFitView');
@@ -1407,10 +1460,7 @@ function initModelToolbar() {
     canvasWrap.addEventListener('click', e => {
       if (e.target === canvasWrap || e.target.id === 'modelCanvas') {
         if (linkFromCol) { cancelLinking(); return; }
-        if (selectedRelId || selectedTableForProps || selectedColumnForProps) {
-          selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
-          renderModelCanvas(); renderJoinEditor();
-        }
+        if (selectedRelId || selectedTableForProps || selectedColumnForProps) clearModelSelection();
       }
     });
   }

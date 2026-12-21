@@ -413,6 +413,10 @@ function lmNewRelationship() {
   if (typeof modelCards === 'undefined' || modelCards.length < 2) {
     showToast('Add at least two tables to the model canvas first', 'info'); return;
   }
+  // The real dialog: pick both tables and columns. It used to live only on a
+  // second "New relationship" button on the canvas, which duplicated this
+  // ribbon command; the ribbon only showed a hint.
+  if (typeof startNewRelationshipFlow === 'function') { startNewRelationshipFlow(); return; }
   showToast('Drag a column from one table card onto a column in another to create the relationship', 'info');
   const canvas = document.querySelector('.mdl-canvas');
   if (canvas) canvas.animate([{ outline: '2px solid var(--accent)' }, { outline: '2px solid transparent' }], { duration: 1100 });

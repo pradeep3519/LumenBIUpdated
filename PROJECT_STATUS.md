@@ -14,7 +14,8 @@ from "Next action".
 - Commit 4: uploads belong to a workspace (F12), compute side door closed
   (F21).
 - Then: F20 withdrawn (Power BI connector not wired in), Report canvas
-  sizing (U1), shell ribbon overflow and drawer shadow (U2, U3).
+  sizing (U1), shell ribbon overflow and drawer shadow (U2, U3), Model
+  workspace (U4 to U6, U10).
 
 ## Phase progress
 
@@ -22,7 +23,7 @@ from "Next action".
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
 | 2. Stabilisation | All critical and high findings fixed. Open: low-severity hygiene and the unfinished Power BI connector (F22) |
-| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3). Next: Model (U4 to U6) |
+| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3), Model layout and naming (U4 to U6, U10). Next: Data (U7) |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
 | 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
 | 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done |
@@ -63,7 +64,7 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 | Command | Result |
 |---|---|
 | `npm test` | Pass. 14 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 10 suites |
+| `npm run e2e` against `npm run start:sample` | Pass. 11 suites |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -97,7 +98,7 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. UI: Model workspace, U4 to U6 in `docs/AUDIT.md` section 6a. Then Data
-   (U7), Transform (U8). One workspace per commit.
+1. UI: Data (U7), then Transform (U8), then the page-subtitle lag (U9,
+   U11). One workspace per commit. See `docs/AUDIT.md` section 6a.
 2. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).

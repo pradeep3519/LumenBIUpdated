@@ -14,7 +14,7 @@
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
     "test:governance": "node scripts/test-governance.js && node scripts/test-governance-ui.js",
-    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell",
+    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell && npm run e2e:model-layout",
     "e2e:matrix": "node scripts/e2e-matrix.js",
     "e2e:aggregate": "node scripts/e2e-aggregate.js",
     "spike": "node --expose-gc scripts/volume-spike.js",
@@ -35,7 +35,8 @@
     "test:uploads": "node scripts/test-upload-scope.js",
     "e2e:uploads": "node scripts/e2e-upload-scope.js",
     "e2e:canvas-size": "node scripts/e2e-report-canvas-size.js",
-    "e2e:shell": "node scripts/e2e-shell-overflow.js"
+    "e2e:shell": "node scripts/e2e-shell-overflow.js",
+    "e2e:model-layout": "node scripts/e2e-model-layout.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

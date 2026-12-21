@@ -120,6 +120,9 @@ gets implemented. It applies to every phase after Phase 0.
   (`NEW_REPORT_CLEARS` in `team-features.js`). If `newReport()` starts
   clearing something else, add the key there too, or unsaved work is
   discarded without a prompt. `scripts/e2e-new-report-guard.js` covers it.
+- **Model shows tables by name, never by key.** Use `mdlName(key)` in
+  `model.js` for anything displayed; keys stay the stored identity. The name
+  is the one DAX uses (`daxTableNames()`).
 - **`PROJECT_STATUS.md` is the running status** and `docs/AUDIT.md` the
   audit behind it. Update the status file when a session ends.
 
