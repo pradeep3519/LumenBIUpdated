@@ -989,7 +989,7 @@ function renderJoinEditor() {
     if (selectedColumnForProps) { renderColumnPropertiesPanel(host); return; }
     if (selectedTableForProps) { renderTablePropertiesPanel(host); return; }
     // mdl-editor-idle marks "nothing to show". Below 1280px that is what
-    // lets the panel get out of the canvas's way (see watchModelEditor).
+    // lets the panel get out of the canvas's way (watchPropertiesDrawer).
     host.innerHTML = modelCards.length
       ? '<div class="mdl-editor-empty mdl-editor-idle">Select a table, column, or connector to see its properties.</div>'
       : '<div class="mdl-editor-empty mdl-editor-idle">Add tables from the Model Explorer, then select a table, column, or connector to see its properties.</div>';
@@ -1408,36 +1408,11 @@ function clearModelSelection() {
   renderModelCanvas(); renderJoinEditor();
 }
 
-// Below 1280px the properties panel is a drawer: hidden while it has nothing
-// to show (so the canvas gets the width), sliding in when something is
-// selected or validated. Before this it was a fixed 300px column at every
-// width, blank until a table was added, and at 1024px it left the canvas
-// 540px. Decided by observing the panel, not by each render path, so every
-// way of filling it (table, column, relationship, validation) behaves alike.
-function watchModelEditor() {
-  const host = document.getElementById('joinEditor');
-  if (!host || host.dataset.watched) return;
-  host.dataset.watched = '1';
-  const update = () => {
-    const shown = [...host.children].filter(c => !c.classList.contains('mdl-editor-close'));
-    host.classList.toggle('has-content', shown.length > 0 && !host.querySelector('.mdl-editor-idle'));
-    if (!host.querySelector(':scope > .mdl-editor-close')) {
-      const close = document.createElement('button');
-      close.className = 'mdl-editor-close';
-      close.type = 'button';
-      close.title = 'Close';
-      close.setAttribute('aria-label', 'Close properties');
-      close.textContent = '\u00d7';
-      close.addEventListener('click', clearModelSelection);
-      host.insertBefore(close, host.firstChild);
-    }
-  };
-  new MutationObserver(update).observe(host, { childList: true });
-  update();
-}
-
 function initModelToolbar() {
-  watchModelEditor();
+  // Below 1280px the properties panel is a drawer (shell.js). Before that it
+  // was a fixed 300px column at every width, blank until a table was added,
+  // and at 1024px it left the canvas 540px.
+  if (typeof watchPropertiesDrawer === 'function') watchPropertiesDrawer('joinEditor', clearModelSelection);
   const zoomIn = document.getElementById('mdlZoomIn');
   const zoomOut = document.getElementById('mdlZoomOut');
   const fitView = document.getElementById('mdlFitView');

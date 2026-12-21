@@ -160,3 +160,40 @@ function initResponsiveDrawers() {
   window.addEventListener('resize', applyMode);
   applyMode();
 }
+
+/* ── Properties panels that become drawers below 1280px ──────────────────
+   Model's properties panel and Data's column panel are the same component
+   (.mdl-editor). At desktop width they are a fixed column on the right.
+   Below 1280px a fixed 270-300px column of mostly instructions squeezed the
+   canvas or grid, so there they are a drawer instead: hidden while they have
+   nothing worth showing, sliding in when they do, with a close button.
+
+   "Nothing worth showing" is marked by the page, not guessed here: any
+   element with class mdl-editor-idle inside the panel means idle. The panel
+   is observed rather than each render path being changed, so every way of
+   filling it behaves alike.
+
+   watchPropertiesDrawer(hostId, onClose): onClose clears whatever the panel
+   is showing (and re-renders), and is what the close button calls. */
+function watchPropertiesDrawer(hostId, onClose) {
+  const host = document.getElementById(hostId);
+  if (!host || host.dataset.drawerWatched) return;
+  host.dataset.drawerWatched = '1';
+  host.classList.add('props-drawer');
+  const update = () => {
+    const shown = [...host.children].filter(c => !c.classList.contains('mdl-editor-close'));
+    host.classList.toggle('has-content', shown.length > 0 && !host.querySelector('.mdl-editor-idle'));
+    if (!host.querySelector(':scope > .mdl-editor-close')) {
+      const close = document.createElement('button');
+      close.className = 'mdl-editor-close';
+      close.type = 'button';
+      close.title = 'Close';
+      close.setAttribute('aria-label', 'Close panel');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', onClose);
+      host.insertBefore(close, host.firstChild);
+    }
+  };
+  new MutationObserver(update).observe(host, { childList: true });
+  update();
+}

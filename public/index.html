@@ -1021,14 +1021,15 @@ header {
   .drawer-mode .pbi-rail.open {
     transform: translateX(0) !important;
   }
-  /* Model's properties panel: out of the way while it has nothing to show,
-     sliding in when something is selected (has-content, set in model.js). */
-  .drawer-mode #joinEditor {
+  /* Properties panels (Model, Data): out of the way while idle, sliding in
+     when they have something to show. has-content is set by
+     watchPropertiesDrawer() in shell.js. */
+  .drawer-mode .mdl-editor.props-drawer {
     position: fixed; top: 48px; bottom: 0; right: 0; z-index: 60;
-    max-width: 320px; width: 82vw; transform: translateX(100%);
+    max-width: 320px; width: 82vw !important; transform: translateX(100%);
     transition: transform .2s ease;
   }
-  .drawer-mode #joinEditor.has-content { transform: translateX(0); box-shadow: -8px 0 24px var(--overlay); }
+  .drawer-mode .mdl-editor.props-drawer.has-content { transform: translateX(0); box-shadow: -8px 0 24px var(--overlay); }
   .drawer-mode .mdl-editor-close { display: inline-flex; align-items: center; justify-content: center; }
   /* Shadows only on an open drawer. A closed one sits just off-screen, and
      its shadow used to spill back in as a grey smear down the edge. */
