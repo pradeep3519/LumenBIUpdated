@@ -118,6 +118,9 @@ function collectWorkspaceSnapshot() {
     modelCards: typeof modelCards !== 'undefined' ? modelCards : [],
     dashTiles: typeof dashTiles !== 'undefined' ? dashTiles : [],
     reportBrand: typeof reportBrand !== 'undefined' ? reportBrand : undefined,
+    // Bookmarks belong to the report. They used to live only in a page
+    // variable, lost on reload and never shared with the report.
+    bookmarks: typeof lmBookmarks !== 'undefined' ? lmBookmarks : [],
   };
 }
 
@@ -139,6 +142,9 @@ async function applyWorkspaceSnapshot(snap) {
   if (Array.isArray(snap.modelCards)) modelCards = snap.modelCards;
   if (Array.isArray(snap.dashTiles)) dashTiles = snap.dashTiles;
   if (snap.reportBrand) reportBrand = snap.reportBrand;
+  // A report saved before bookmarks were stored has none; clear the previous
+  // report's rather than carrying them over.
+  if (typeof lmBookmarks !== 'undefined') lmBookmarks = Array.isArray(snap.bookmarks) ? snap.bookmarks : [];
 
   if (snap.currentTable) {
     currentTable = snap.currentTable;
@@ -272,6 +278,7 @@ function newReport(opts) {
   if (typeof reportAdvFilters !== 'undefined') reportAdvFilters = {};
   if (typeof reportSlicerSelection !== 'undefined') reportSlicerSelection = { field: null, values: new Set() };
   if (typeof reportBrand !== 'undefined') reportBrand = { show: true, title: 'Dashboard', subtitle: '' };
+  if (typeof lmBookmarks !== 'undefined') lmBookmarks = [];
   if (typeof reportEditMode !== 'undefined' && !reportEditMode && typeof setReportMode === 'function') setReportMode('edit');
 
   currentReportId = null;
@@ -529,7 +536,7 @@ function hasUnsavedChanges(opts) {
 }
 
 // What newReport() clears. Keep in step with its body.
-const NEW_REPORT_CLEARS = ['reportPages', 'currentPageId', 'dashTiles', 'rbRows', 'rbColumns', 'reportBrand'];
+const NEW_REPORT_CLEARS = ['reportPages', 'currentPageId', 'dashTiles', 'rbRows', 'rbColumns', 'reportBrand', 'bookmarks'];
 
 function initUnsavedChangesGuard() {
   window.addEventListener('beforeunload', e => {

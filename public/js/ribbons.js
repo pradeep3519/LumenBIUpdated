@@ -350,28 +350,49 @@ let lmBookmarks = [];
 function lmBookmarksMenu() {
   const anchor = lmRibAnchor('report', 'view:4');
   const items = [['+ Add bookmark from current filters', lmAddBookmark]];
-  lmBookmarks.forEach((b, i) => items.push([b.name, () => lmApplyBookmark(i)]));
+  lmBookmarks.forEach((b, i) => items.push([b.name, () => lmApplyBookmark(i), () => lmRemoveBookmark(i)]));
   if (!lmBookmarks.length) items.push(['No bookmarks yet', null]);
   lmPopupMenu(anchor, items);
 }
+
+// Filter state is { field: Set(values) } (visual filters one level deeper,
+// per visual). A Set does not survive JSON: it becomes {}, so bookmarks used
+// to capture no filters at all, and applying one handed the filter code {}
+// where it calls .has(), which threw. Stored as arrays, rebuilt as Sets.
+const lmFieldsOut = f => Object.fromEntries(Object.entries(f || {})
+  .map(([k, v]) => [k, [...(v instanceof Set ? v : Array.isArray(v) ? v : [])].map(String)]));
+const lmFieldsIn = f => Object.fromEntries(Object.entries(f || {})
+  .map(([k, v]) => [k, new Set((Array.isArray(v) ? v : []).map(String))]));
+const lmPerVisual = (f, fn) => Object.fromEntries(Object.entries(f || {}).map(([vid, fields]) => [vid, fn(fields)]));
 
 function lmAddBookmark() {
   const name = prompt('Name this bookmark', 'View ' + (lmBookmarks.length + 1));
   if (!name) return;
   lmBookmarks.push({
     name,
-    reportFilters: JSON.parse(JSON.stringify(typeof reportFilters !== 'undefined' ? reportFilters : {})),
-    visualFilters: JSON.parse(JSON.stringify(typeof visualFilters !== 'undefined' ? visualFilters : {})),
+    reportFilters: lmFieldsOut(typeof reportFilters !== 'undefined' ? reportFilters : {}),
+    visualFilters: lmPerVisual(typeof visualFilters !== 'undefined' ? visualFilters : {}, lmFieldsOut),
     pageId: typeof currentPageId !== 'undefined' ? currentPageId : null,
   });
   showToast(`Bookmarked "${name}"`, 'ok');
 }
 
+// Removing is an ordinary unsaved change to the report: not saving undoes it.
+function lmRemoveBookmark(i) {
+  const b = lmBookmarks[i];
+  if (!b) return;
+  lmBookmarks = lmBookmarks.filter((_, k) => k !== i);
+  showToast(`Removed bookmark "${b.name}"`, 'info');
+}
+
 function lmApplyBookmark(i) {
   const b = lmBookmarks[i];
   if (!b) return;
-  if (typeof reportFilters !== 'undefined') reportFilters = JSON.parse(JSON.stringify(b.reportFilters));
-  if (typeof visualFilters !== 'undefined') visualFilters = JSON.parse(JSON.stringify(b.visualFilters));
+  if (typeof reportFilters !== 'undefined') reportFilters = lmFieldsIn(b.reportFilters);
+  if (typeof visualFilters !== 'undefined') {
+    visualFilters = lmPerVisual(b.visualFilters, lmFieldsIn);
+    if (!visualFilters.main) visualFilters.main = {};
+  }
   if (b.pageId && typeof currentPageId !== 'undefined') currentPageId = b.pageId;
   if (typeof renderAllViews === 'function') renderAllViews();
   if (typeof renderPageFilterChips === 'function') renderPageFilterChips();
@@ -385,7 +406,9 @@ function lmPopupMenu(anchor, items) {
   const r = anchor ? anchor.getBoundingClientRect() : { left: 200, bottom: 100 };
   menu.style.cssText = `position:fixed;left:${r.left}px;top:${r.bottom + 5}px;z-index:500;background:var(--lm-surface);
     border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-float);padding:4px;min-width:200px;`;
-  items.forEach(([label, fn]) => {
+  // Each item is [label, onClick] or [label, onClick, onRemove]; with
+  // onRemove the row gets a remove button beside it (used by Bookmarks).
+  items.forEach(([label, fn, onRemove]) => {
     const b = document.createElement('button');
     b.textContent = label;
     b.disabled = !fn;
@@ -394,7 +417,24 @@ function lmPopupMenu(anchor, items) {
     b.addEventListener('mouseenter', () => { if (fn) b.style.background = 'var(--surface2)'; });
     b.addEventListener('mouseleave', () => { b.style.background = 'transparent'; });
     if (fn) b.addEventListener('click', () => { menu.remove(); fn(); });
-    menu.appendChild(b);
+    if (!onRemove) { menu.appendChild(b); return; }
+    const row = document.createElement('div');
+    row.className = 'lm-popup-row';
+    row.style.cssText = 'display:flex;align-items:center;gap:2px;';
+    b.style.flex = '1';
+    const x = document.createElement('button');
+    x.className = 'lm-popup-remove';
+    x.type = 'button';
+    x.title = `Remove "${label}"`;
+    x.setAttribute('aria-label', `Remove ${label}`);
+    x.innerHTML = icon('x', { size: 12 });
+    x.style.cssText = `flex:none;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;
+      background:transparent;border:none;color:var(--muted);border-radius:var(--radius);cursor:pointer;`;
+    x.addEventListener('mouseenter', () => { x.style.background = 'var(--surface2)'; x.style.color = 'var(--text)'; });
+    x.addEventListener('mouseleave', () => { x.style.background = 'transparent'; x.style.color = 'var(--muted)'; });
+    x.addEventListener('click', e => { e.stopPropagation(); menu.remove(); onRemove(); });
+    row.appendChild(b); row.appendChild(x);
+    menu.appendChild(row);
   });
   document.body.appendChild(menu);
   // Keep it on screen. The Export button sits at the right end of the
