@@ -277,6 +277,25 @@ would not pay for itself:
 
 That is a recommendation, not a decision taken here.
 
+## 6a. UI audit (2026-12-21)
+
+Every workspace was screenshotted in Chromium at 1440 and 1024 px wide
+(sample mode, a real signed-in session, no console errors in either). What
+was wrong, in the order it is being worked through, one workspace per step
+as `CLAUDE.md` requires:
+
+| # | Where | Finding | Status |
+|---|---|---|---|
+| U1 | Report | Canvas stayed 265px wide at 1024px beside empty grey; collapsing the sidebar left a gap too. Only a window resize re-measured it | **Fixed** (`canvas-zoom.js`, ResizeObserver) |
+| U2 | Shell (all ribbons) | A ribbon wider than its workspace cut the last command in half with no sign of more, and a plain mouse wheel could not reach it | **Fixed** (edge fades, wheel scrolls) |
+| U3 | Shell (drawers) | Closed drawers below 1280px cast a shadow down the screen edge | **Fixed** |
+| U4 | Model | At 1024px the canvas stops at about 540px, followed by an empty white panel. At 1440px the same empty panel sits right of the canvas with no placeholder | Open |
+| U5 | Model | "New relationship" and "Validate" appear twice: in the ribbon and again as large buttons on the canvas, in a different style | Open |
+| U6 | Model | The explorer lists tables by raw key (`sample:FundPerformance`) while Data, SQL and Report show labels | Open |
+| U7 | Data | The selected source in the left list looks disabled (greyed text) rather than selected | Open |
+| U8 | Transform | The breadcrumb and page title say "Query editor" while the sidebar says "Transform" | Open |
+| U9 | Report | The page subtitle briefly reads "— model" before the table name loads | Open, minor |
+
 ## 7. How to run the full test suite
 
 ```
