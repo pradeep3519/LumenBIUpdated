@@ -233,16 +233,23 @@ function hexToRgb(h) {
 function vizFormatNumber(v) {
   if (typeof v !== 'number' || !isFinite(v)) return String(v ?? '');
   const n = vizConfig.numbers;
+  return n.compact ? vizFormatCompact(v)
+    : (n.prefix || '') + v.toLocaleString('en-IN', { minimumFractionDigits: n.decimals, maximumFractionDigits: n.decimals }) + (n.suffix || '');
+}
+
+// The compact form (1.2K / 3.4M / 91.1B) with the visual's prefix, suffix and
+// decimals, whatever its compact setting. vizFormatNumber uses it when the
+// visual asks for compact numbers; a card falls back to it when even its
+// smallest text cannot fit the full number (fitCardValue).
+function vizFormatCompact(v) {
+  if (typeof v !== 'number' || !isFinite(v)) return String(v ?? '');
+  const n = vizConfig.numbers;
+  const abs = Math.abs(v);
   let out;
-  if (n.compact) {
-    const abs = Math.abs(v);
-    if (abs >= 1e9)      out = (v / 1e9).toFixed(Math.max(n.decimals, 1)) + 'B';
-    else if (abs >= 1e6) out = (v / 1e6).toFixed(Math.max(n.decimals, 1)) + 'M';
-    else if (abs >= 1e3) out = (v / 1e3).toFixed(Math.max(n.decimals, 1)) + 'K';
-    else                 out = v.toFixed(n.decimals);
-  } else {
-    out = v.toLocaleString('en-IN', { minimumFractionDigits: n.decimals, maximumFractionDigits: n.decimals });
-  }
+  if (abs >= 1e9)      out = (v / 1e9).toFixed(Math.max(n.decimals, 1)) + 'B';
+  else if (abs >= 1e6) out = (v / 1e6).toFixed(Math.max(n.decimals, 1)) + 'M';
+  else if (abs >= 1e3) out = (v / 1e3).toFixed(Math.max(n.decimals, 1)) + 'K';
+  else                 out = v.toFixed(n.decimals);
   return (n.prefix || '') + out + (n.suffix || '');
 }
 
@@ -545,6 +552,10 @@ function renderKpiCards(container, labels, datasets) {
     v.className = 'kpi-value';
     v.style.color = c.color;
     v.textContent = vizFormatNumber(c.value);
+    // Kept for fitCardValue: the full text for the tooltip, the compact text
+    // as the last resort when the full one cannot fit.
+    v.title = v.textContent;
+    v.dataset.compact = vizFormatCompact(c.value);
     const l = document.createElement('div');
     l.className = 'kpi-label';
     l.textContent = c.label;

@@ -62,6 +62,10 @@ const check = (label, cond, detail) => {
     return out;
   });
   await page.waitForTimeout(600);
+  // Count from here: renders still settling after the build (the canvas size
+  // observer, a slow chart) are not the click's doing, and counting them made
+  // this check flaky in the full run.
+  await page.evaluate(() => { window.__renders = 0; });
 
   const state = () => page.evaluate(() => ({
     renders: window.__renders,

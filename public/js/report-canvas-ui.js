@@ -546,14 +546,23 @@ function computeAllVisibleVisuals() {
   page.visuals.forEach(v => renderOneVisual(v));
 }
 
+const UNAVAILABLE_VISUAL_REASONS = {
+  map: 'Maps are not available: they need geographic boundary data, which this model does not have. Pick another type in the Visualizations pane.',
+  default: 'This visual type is not available in this version. Pick another type in the Visualizations pane.',
+};
+
 function renderOneVisual(v) {
   const holder = document.getElementById('rptVisualBody-' + v.id);
   if (!holder) return;
 
   if (!IMPLEMENTED_VISUAL_TYPES.has(v.type)) {
+    // Reached only by a visual saved with a type this version cannot draw
+    // (the picker greys those out). Say why and what to do, not how the
+    // code is organised; the old note read "renderer not built yet in this
+    // phase".
     holder.innerHTML = `<div class="rpt-not-implemented">
       <div class="rpt-ni-label">${escHtml((VISUAL_TYPES.find(t => t.id === v.type) || {}).label || v.type)}</div>
-      <div class="rpt-ni-note">Visual type selectable — renderer not built yet in this phase.</div>
+      <div class="rpt-ni-note">${escHtml(UNAVAILABLE_VISUAL_REASONS[v.type] || UNAVAILABLE_VISUAL_REASONS.default)}</div>
     </div>`;
     return;
   }
@@ -665,6 +674,7 @@ function renderVisualFromRows(holder, v, filteredRows) {
     const labels = v.type === 'card' ? chartData.labels.slice(0, 1) : chartData.labels;
     const datasets = v.type === 'card' ? chartData.datasets.map(d => ({ ...d, data: d.data.slice(0, 1) })) : chartData.datasets;
     renderKpiCardsWith(holder, labels, datasets, v.viz);
+    if (v.type === 'card') fitCardValue(holder);
     return;
   }
   const cv = document.createElement('canvas');
@@ -694,6 +704,32 @@ function renderVisualFromRows(holder, v, filteredRows) {
     holder.innerHTML = `<div class="no-saved" style="padding:16px;text-align:center;color:var(--danger);">Couldn't render (${escHtml(e.message)}).</div>`;
   } finally {
     vizConfig = saved;
+  }
+}
+
+// A card's value must fit its card. The full number in the visual's own
+// format ran past the right edge of a narrow card (91,09,67,51,673). Shrink
+// the text first, down to a floor that is still readable; only if the full
+// number cannot fit even then, show the compact form (91.1B). The exact
+// figure stays in the tooltip either way. Re-runs whenever the visual is
+// rendered, which includes after it is resized.
+const CARD_VALUE_MIN_PX = 14;
+function fitCardValue(holder) {
+  const el = holder.querySelector('.kpi-value');
+  if (!el) return;
+  const cs = getComputedStyle(holder);
+  const avail = holder.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;
+  if (avail <= 0) return; // not laid out yet (hidden page)
+  el.style.whiteSpace = 'nowrap';
+  el.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(el).fontSize) || 32;
+  while (el.scrollWidth > avail && size > CARD_VALUE_MIN_PX) {
+    size -= 1;
+    el.style.fontSize = size + 'px';
+  }
+  if (el.scrollWidth > avail && el.dataset.compact) {
+    el.textContent = el.dataset.compact;
+    el.classList.add('kpi-value-compact');
   }
 }
 

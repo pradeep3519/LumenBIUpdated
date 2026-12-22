@@ -25,7 +25,7 @@ from "Next action".
 |---|---|
 | 1. Repository audit | Done. See `docs/AUDIT.md` |
 | 2. Stabilisation | All critical and high findings fixed. Open: low-severity hygiene and the unfinished Power BI connector (F22) |
-| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3), Model layout and naming (U4 to U6, U10), Data (U7, U12, U13), page heads (U8, U9, U11, U14 to U16). Report Studio audited (`docs/AUDIT.md` section 6b); selection no longer re-renders the page (S2); bookmarks work and are saved (S4). Next: S3, S5, S1 |
+| 3. UI/UX | In progress. UI audit in `docs/AUDIT.md` section 6a. Done: fonts (F19), Report canvas sizing (U1), ribbon overflow and drawer shadows (U2, U3), Model layout and naming (U4 to U6, U10), Data (U7, U12, U13), page heads (U8, U9, U11, U14 to U16). Report Studio audited (`docs/AUDIT.md` section 6b); selection no longer re-renders the page (S2); bookmarks work and are saved (S4); card values fit their cards (S3); the Map placeholder speaks plainly (S5). Next: S1, which needs the owner's choice of layout |
 | 4. Architecture | Assessed, recommendation in `docs/AUDIT.md` section 6. No migration started |
 | 5. Performance | Existing measurements reviewed. Not re-measured (needs a SQL Server) |
 | 6. Security and cloud readiness | F1 to F5, F12, F13, F21 done |
@@ -50,6 +50,10 @@ from "Next action".
 - `data/workspaces.json` untracked (F11).
 - Uploads scoped to workspaces, with a start-up migration for old ones (F12).
 - Compute routes check table access before calling the sidecar (F21).
+- Report cards fit their value to the card, falling back to a compact form
+  with the exact figure in the tooltip (S3). Map placeholder reworded (S5).
+- `e2e-report-selection.js` no longer counts renders still settling after
+  the build; it failed intermittently in the full run.
 
 ## Files changed
 
@@ -66,7 +70,7 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 | Command | Result |
 |---|---|
 | `npm test` | Pass. 15 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 16 suites, two runs in a row |
+| `npm run e2e` against `npm run start:sample` | Pass. 17 suites, two runs in a row (2026-12-22) |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -100,8 +104,7 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. Report Studio, `docs/AUDIT.md` section 6b: card value fits its card
-   (S3), Map placeholder wording (S5), then canvas room in Studio (S1).
-   One commit each.
+1. Report Studio canvas room (S1, `docs/AUDIT.md` section 6b). Layout
+   options go to the owner first; nothing changes until one is picked.
 2. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).
