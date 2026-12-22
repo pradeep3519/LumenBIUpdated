@@ -258,8 +258,21 @@ const check = (label, cond, detail) => {
 
   await page.click('#rptPropsBody .pbi-well[data-well="cols"]');
   await page.waitForTimeout(400);
-  const wellPicker = await page.evaluate(() => document.querySelectorAll('.rpt-add-visual-menu .rpt-visual-type-item').length);
+  const wellPicker = await page.evaluate(() => document.querySelectorAll('.lm-field-picker .fp-item:not(.used)').length);
   check('clicking a well still opens a field picker for that specific well', wellPicker > 0, 'items=' + wellPicker);
+  const pickedInto = await page.evaluate(() => {
+    const v = findVisual(selectedVisualIds[0]);
+    const before = (v.cols || []).length;
+    const row = [...document.querySelectorAll('.lm-field-picker .fp-item:not(.used)')]
+      .find(r => r.querySelector('.fp-text'));
+    if (!row) return { before, after: before, name: null };
+    const name = row.querySelector('.fp-name').textContent;
+    row.click();
+    return { before, after: (findVisual(selectedVisualIds[0]).cols || []).length, name, has: findVisual(selectedVisualIds[0]).cols.includes(name), open: !!document.querySelector('.lm-field-picker') };
+  });
+  check('...and picking from it puts the field in that well and closes the picker',
+    pickedInto.has && pickedInto.after === pickedInto.before + 1 && !pickedInto.open, JSON.stringify(pickedInto));
+  await page.evaluate(() => { const v = findVisual(selectedVisualIds[0]); v.cols = []; renderPropertiesPanel(); renderOneVisual(v); });
   await page.evaluate(() => closeAddVisualMenu());
   await page.waitForTimeout(200);
 

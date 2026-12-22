@@ -109,6 +109,117 @@ function closeAnyOpenMenu() {
   disarmOutsideClose();
   document.querySelectorAll('.rpt-context-menu, .rpt-add-visual-menu').forEach(m => m.remove());
 }
+// ── Field picker: one searchable list, shared by every "pick a field" spot ──
+// Replaces the tile grid the Filters drop zones and the wells used to open
+// (two narrow columns that spilled out of the rail and off the screen).
+//
+//   openFieldPicker(anchorEl, {
+//     title, placeholder,
+//     groups: [{ title, items: [{ name, kind: 'num'|'text'|'measure', used }] }],
+//     onPick(item),
+//   })
+//
+// Type to filter, arrows to move, Enter to pick, Esc to close. Items already
+// in use are shown ticked and cannot be picked twice. The menu opens below
+// its anchor, flips above when there is more room there, and never leaves
+// the window.
+const FP_KIND_BADGE = { num: '#', text: 'Aa', measure: 'fx' };
+
+function openFieldPicker(anchorEl, opts) {
+  closeAnyOpenMenu();
+  const o = opts || {};
+  const menu = document.createElement('div');
+  menu.className = 'rpt-add-visual-menu lm-field-picker';
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', o.title || 'Choose a field');
+  menu.innerHTML = `
+    ${o.title ? `<div class="fp-title">${escHtml(o.title)}</div>` : ''}
+    <div class="fp-search">${typeof icon === 'function' ? icon('search') : ''}
+      <input type="text" placeholder="${escHtml(o.placeholder || 'Search fields')}" aria-label="Search fields"/></div>
+    <div class="fp-list" role="listbox"></div>`;
+  const input = menu.querySelector('input');
+  const list = menu.querySelector('.fp-list');
+  let active = -1;
+  let rows = [];
+
+  const render = () => {
+    const q = input.value.trim().toLowerCase();
+    list.innerHTML = '';
+    rows = [];
+    (o.groups || []).forEach(g => {
+      const items = (g.items || []).filter(it => !q || it.name.toLowerCase().includes(q));
+      if (!items.length) return;
+      if (g.title) {
+        const h = document.createElement('div');
+        h.className = 'fp-group';
+        h.textContent = g.title;
+        list.appendChild(h);
+      }
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'fp-item' + (it.used ? ' used' : '');
+        row.setAttribute('role', 'option');
+        row.title = it.used ? `${it.name} is already added` : it.name;
+        row.innerHTML = `<span class="fp-badge fp-${it.kind || 'text'}">${FP_KIND_BADGE[it.kind] || 'Aa'}</span>
+          <span class="fp-name">${escHtml(it.name)}</span>
+          ${it.used && typeof icon === 'function' ? `<span class="fp-used">${icon('check-circle')}</span>` : ''}`;
+        if (!it.used) {
+          row.addEventListener('click', () => pick(it));
+          row.addEventListener('mousemove', () => setActive(rows.indexOf(row)));
+          rows.push(row);
+        }
+        list.appendChild(row);
+      });
+    });
+    if (!list.children.length) {
+      list.innerHTML = `<div class="fp-empty">${q ? 'No field matches “' + escHtml(input.value.trim()) + '”' : 'No fields loaded yet'}</div>`;
+    }
+    setActive(rows.length ? 0 : -1);
+  };
+  const setActive = i => {
+    rows.forEach((r, k) => { r.classList.toggle('active', k === i); r.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    active = i;
+    if (rows[i]) rows[i].scrollIntoView({ block: 'nearest' });
+  };
+  const pick = it => { closeAnyOpenMenu(); if (o.onPick) o.onPick(it); };
+
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (rows.length) setActive((active + 1) % rows.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) setActive((active - 1 + rows.length) % rows.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[active]) rows[active].click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeAnyOpenMenu(); if (anchorEl && anchorEl.focus) anchorEl.focus(); }
+  });
+
+  render();
+  document.body.appendChild(menu);
+  positionPopup(menu, anchorEl, 260);
+  armOutsideClose(menu, anchorEl);
+  input.focus();
+  return menu;
+}
+
+// Place a fixed popup next to its anchor without leaving the window: below
+// when it fits, otherwise on whichever side has more room, capped to that
+// room and scrolling inside. Right-aligned to the anchor when it would run
+// off the right edge (the rail sits there).
+function positionPopup(menu, anchorEl, width) {
+  const r = anchorEl.getBoundingClientRect();
+  const gap = 6, margin = 8;
+  menu.style.width = width + 'px';
+  let left = r.left;
+  if (left + width > window.innerWidth - margin) left = Math.max(margin, r.right - width);
+  menu.style.left = Math.max(margin, left) + 'px';
+  const below = window.innerHeight - r.bottom - gap - margin;
+  const above = r.top - gap - margin;
+  const want = Math.min(menu.scrollHeight, 360);
+  const useBelow = below >= want || below >= above;
+  const room = Math.max(140, useBelow ? below : above);
+  menu.style.maxHeight = Math.min(360, room) + 'px';
+  const h = Math.min(menu.scrollHeight, Math.min(360, room));
+  menu.style.top = (useBelow ? r.bottom + gap : r.top - gap - h) + 'px';
+}
+
 function closeAddVisualMenu() {
   disarmOutsideClose();
   document.querySelectorAll('.rpt-add-visual-menu').forEach(m => m.remove());

@@ -665,8 +665,9 @@ body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip:hover { color: var(
 
 /* ── Visualizations pane ────────────────────────────────────────────────── */
 
-/* Build / Format / Analytics / Interactions as icons, matching the reference's
-   own four-icon row rather than a word-per-tab strip that would not fit. */
+/* Build / Format / Analytics / Interact: icon above a word. Icons alone were
+   a guessing game (owner feedback, 2026-12-22); the 300px rail has room for
+   both, so the heading that used to name the active mode is hidden. */
 .pbi-vizmode {
   display: flex;
   gap: 3px;
@@ -676,13 +677,16 @@ body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip:hover { color: var(
   margin-bottom: 10px;
 }
 .pbi-vizmode button {
-  flex: 1; height: 26px;
-  display: inline-flex; align-items: center; justify-content: center;
+  flex: 1; min-width: 0; height: 44px;
+  display: inline-flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center;
+  font: inherit; font-size: 11px; font-weight: 500;
   background: transparent; border: 1px solid transparent; border-radius: 4px;
   color: var(--muted); cursor: pointer;
   transition: all .13s;
 }
-.pbi-vizmode button svg { width: 15px; height: 15px; }
+.pbi-vizmode button svg { width: 16px; height: 16px; flex-shrink: 0; }
+.pbi-vizmode button span { white-space: nowrap; }
+#rptVizModeLabel { display: none; }
 .pbi-vizmode button:hover { color: var(--text); background: var(--pill-hover, var(--surface)); }
 .pbi-vizmode button.active {
   background: var(--surface);
@@ -1296,3 +1300,32 @@ html[data-theme="dark"] .rpt-visual{box-shadow:0 1px 3px oklch(0 0 0/.35);}
 .lm-exporting .rpt-visual{box-shadow:none !important;}
 .lm-exporting .rpt-visual-menu-btn,.lm-exporting .rpt-resize-handle,.lm-exporting .lm-xhint,
 .lm-exporting .lm-xclear,.lm-exporting .lm-xchip button{visibility:hidden !important;}
+
+/* ── Field picker (openFieldPicker in report-canvas-ui.js) ──────────────── */
+.rpt-add-visual-menu.lm-field-picker {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 10px 28px var(--overlay);
+  grid-template-columns: none;
+}
+.fp-title { padding: 10px 12px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.fp-search { display: flex; align-items: center; gap: 6px; margin: 8px 8px 6px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn, 3px); background: var(--surface2); }
+.fp-search svg { width: 14px; height: 14px; color: var(--muted); flex-shrink: 0; }
+.fp-search input { flex: 1; min-width: 0; border: none; background: transparent; padding: 7px 0; font: inherit; font-size: 12px; color: var(--text); outline: none; }
+.fp-search:focus-within { border-color: var(--accent); }
+.fp-list { overflow-y: auto; padding: 0 4px 6px; min-height: 0; }
+.fp-group { padding: 8px 8px 4px; font-size: 10px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.fp-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-btn, 3px); cursor: pointer; font-size: 12px; color: var(--text); }
+.fp-item.active { background: var(--surface2); }
+.fp-item.active .fp-name { color: var(--accent); }
+.fp-item.used { cursor: default; color: var(--muted); }
+.fp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-badge { flex-shrink: 0; width: 22px; text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: var(--radius-sm, 2px); line-height: 16px; }
+.fp-badge.fp-measure { color: var(--lm-measure, var(--warning, var(--muted))); }
+.fp-used svg { width: 14px; height: 14px; color: var(--accent); }
+.fp-empty { padding: 14px 10px; font-size: 12px; color: var(--muted); text-align: center; }

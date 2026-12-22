@@ -469,33 +469,19 @@ function fltApply() {
 }
 
 function fltOpenFieldPicker(scopeKey, anchorEl) {
-  if (typeof closeAnyOpenMenu === 'function') closeAnyOpenMenu();
   const state = fltScopeState(scopeKey);
   if (!state) return;
   const f = fltFieldsFor(state);
-  const all = [...f.dimensions, ...f.numeric];
-  if (!all.length) { showToast('No fields loaded yet'); return; }
-
-  const menu = document.createElement('div');
-  menu.className = 'rpt-add-visual-menu';
-  const rect = anchorEl.getBoundingClientRect();
-  menu.style.left = Math.min(rect.left, window.innerWidth - 240) + 'px';
-  menu.style.top = rect.bottom + 6 + 'px';
-  menu.style.maxHeight = '300px';
-  menu.style.overflowY = 'auto';
-
-  all.forEach(name => {
-    const item = document.createElement('div');
-    item.className = 'rpt-visual-type-item';
-    item.innerHTML = `<span>${f.numeric.includes(name) ? '#' : 'A'} ${escHtml(name)}</span>`;
-    item.addEventListener('click', () => {
-      fltAddField(scopeKey, name);
-      if (typeof closeAddVisualMenu === 'function') closeAddVisualMenu();
-    });
-    menu.appendChild(item);
+  const inUse = new Set([...Object.keys(state.values), ...Object.keys(state.meta)]);
+  const scope = FLT_SCOPES.find(x => x.key === scopeKey);
+  openFieldPicker(anchorEl, {
+    title: scope ? 'Add a filter: ' + scope.hint : 'Add a filter',
+    groups: [
+      { title: 'Categories', items: f.dimensions.map(name => ({ name, kind: 'text', used: inUse.has(name) })) },
+      { title: 'Numbers', items: f.numeric.map(name => ({ name, kind: 'num', used: inUse.has(name) })) },
+    ],
+    onPick: it => fltAddField(scopeKey, it.name),
   });
-  document.body.appendChild(menu);
-  armOutsideClose(menu, anchorEl);
 }
 
 // ── Application to rows ────────────────────────────────────────────────────

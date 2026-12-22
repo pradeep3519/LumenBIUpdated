@@ -627,42 +627,25 @@ function moveWellItem(v, wellKey, index, dir) {
 // the same result (a field added to a specific well) without depending on
 // native HTML5 drag events working at all.
 function openWellFieldPicker(v, well, anchorEl) {
-  closeAnyOpenMenu();
-  const menu = document.createElement('div');
-  menu.className = 'rpt-add-visual-menu';
-  const rect = anchorEl.getBoundingClientRect();
-  menu.style.left = Math.min(rect.left - 140, window.innerWidth - 240) + 'px';
-  menu.style.top = rect.bottom + 6 + 'px';
-  menu.style.maxHeight = '280px';
-  menu.style.overflowY = 'auto';
-
   const table = (availableTables || []).find(t => t.key === v.tableKey);
-  const allFields = table ? [...(table.numeric || []), ...(table.dimensions || [])] : [...fields.numeric, ...fields.dimensions];
+  const numeric = table ? (table.numeric || []) : fields.numeric;
+  const dims = table ? (table.dimensions || []) : fields.dimensions;
   const measureNames = (typeof measures !== 'undefined' ? measures : []).map(m => m.name);
-
-  if (!allFields.length && !measureNames.length) {
-    menu.innerHTML = '<div class="rpt-visual-type-item unimplemented"><span>No fields available</span></div>';
-  }
-  const addItem = (label, icon, isMeasure) => {
-    const item = document.createElement('div');
-    item.className = 'rpt-visual-type-item';
-    item.innerHTML = `<span>${icon} ${escHtml(label)}</span>`;
-    item.addEventListener('click', () => {
-      if (addFieldToSpecificWell(v, well, { field: label, isMeasure, table: v.tableKey })) {
-        renderPropertiesPanel(); renderOneVisual(v); renderReportFieldsPanel();
-      }
-      closeAddVisualMenu();
-    });
-    menu.appendChild(item);
+  const used = new Set(well.key === 'values' ? v.values.map(x => x.name) : (v[well.key] || []));
+  const add = (name, isMeasure) => {
+    if (addFieldToSpecificWell(v, well, { field: name, isMeasure, table: v.tableKey })) {
+      renderPropertiesPanel(); renderOneVisual(v); renderReportFieldsPanel();
+    }
   };
-  allFields.forEach(f => {
-    const isNum = table ? (table.numeric || []).includes(f) : fields.numeric.includes(f);
-    addItem(f, isNum ? '#' : 'A', false);
+  openFieldPicker(anchorEl, {
+    title: 'Add to ' + (well.label || well.key),
+    groups: [
+      { title: 'Numbers', items: numeric.map(name => ({ name, kind: 'num', used: used.has(name) })) },
+      { title: 'Categories', items: dims.map(name => ({ name, kind: 'text', used: used.has(name) })) },
+      { title: 'Measures', items: measureNames.map(name => ({ name, kind: 'measure', used: used.has(name), measure: true })) },
+    ],
+    onPick: it => add(it.name, !!it.measure),
   });
-  measureNames.forEach(f => addItem(f, '∑', true));
-
-  document.body.appendChild(menu);
-  armOutsideClose(menu, anchorEl);
 }
 
 // Shared by the click picker and the drop handler — same table-switch guard,
