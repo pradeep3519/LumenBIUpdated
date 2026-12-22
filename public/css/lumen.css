@@ -1537,3 +1537,50 @@ body.lm-viewer-mode #pivotViewWrap .panel-toggle-btn { display: none !important;
 body.lm-viewer-mode .rpt-page-tab .pt-menu, body.lm-viewer-mode .rpt-pagebar-add { display: none !important; }
 /* Report status badges describe the report open in Develop, not Overview. */
 body.lm-overview-mode #publishState, body.lm-overview-mode #aggregateMode, body.lm-overview-mode #truncationWarning { display: none !important; }
+
+/* ── Visual header actions (report-visual-actions.js) ─────────────────── */
+.rpt-va { display: inline-flex; align-items: center; gap: 1px; margin-left: auto; flex-shrink: 0;
+  opacity: 0; transition: opacity .12s ease; }
+.rpt-visual:hover .rpt-va, .rpt-visual.selected .rpt-va, .rpt-visual:focus-within .rpt-va,
+.rpt-focus-frame .rpt-va { opacity: 1; }
+.rpt-va-btn { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--muted); border-radius: var(--radius-btn); cursor: pointer; padding: 0; }
+.rpt-va-btn svg { width: 14px; height: 14px; }
+.rpt-va-btn:hover { background: var(--surface2); color: var(--text); }
+.rpt-va-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; opacity: 1; }
+.rpt-va-btn.on { color: var(--accent); }
+.rpt-visual-head { gap: 6px; }
+.rpt-visual-head .rpt-visual-title { min-width: 0; flex: 1; }
+@media (hover: none) { .rpt-va { opacity: 1; } }
+
+.rpt-va-menu { padding: 4px; min-width: 180px; }
+.rpt-va-menu .rpt-context-item { display: flex; align-items: center; gap: 6px; width: 100%; border: none;
+  background: transparent; font: inherit; font-size: 12px; color: var(--text); text-align: left; }
+.rpt-va-menu .rpt-context-item:focus-visible { outline: none; background: var(--surface); }
+.rpt-va-menu .rpt-context-item.checked { color: var(--accent); font-weight: 600; }
+.rpt-va-check { width: 14px; display: inline-flex; }
+.rpt-va-check svg { width: 13px; height: 13px; }
+.rpt-va-menu-head { padding: 4px 10px 2px; font-size: 10px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+
+/* Focus: the visual drawn large over the canvas area. */
+.rpt-focus-overlay { position: fixed; z-index: 150; padding: 16px; background: color-mix(in oklch, var(--bg) 88%, transparent);
+  backdrop-filter: blur(2px); display: flex; animation: va-in .18s ease-out; }
+.rpt-focus-frame { position: relative !important; left: auto !important; top: auto !important; flex: 1; width: auto !important; height: auto !important;
+  display: flex; flex-direction: column; box-shadow: var(--shadow-float, 0 12px 32px var(--overlay)); }
+.rpt-focus-frame .rpt-visual-head { cursor: default; align-items: center; }
+.rpt-focus-frame .rpt-visual-title { font-size: 14px; }
+.rpt-focus-frame .rpt-visual-body { flex: 1; min-height: 0; }
+.rpt-focus-back { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rpt-focus-back svg { width: 14px; height: 14px; }
+@keyframes va-in { from { opacity: 0; transform: scale(.985); } }
+
+/* Show data: tabs and a real close button. */
+.dt-tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--border); }
+.dt-tabs[hidden] { display: none; }
+.dt-tabs button { border: none; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
+  padding: 9px 10px 8px; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.dt-tabs button:hover { color: var(--text); }
+.dt-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+button.dt-close { border: none; background: transparent; padding: 0 4px; }
+button.dt-close:focus-visible { outline: 2px solid var(--accent); }
+@media (prefers-reduced-motion: reduce) { .rpt-focus-overlay { animation: none; } }

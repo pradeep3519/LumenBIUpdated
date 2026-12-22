@@ -73,6 +73,7 @@ function openPageContextMenu(pageId, anchorEl) {
     menu.appendChild(item);
   });
   document.body.appendChild(menu);
+  if (anchorEl) positionPopup(menu, anchorEl, 180);
   armOutsideClose(menu, anchorEl);
 }
 
@@ -274,6 +275,8 @@ function reportFontSelectHtml(id, selected, inheritLabel) {
 function renderReportCanvas() {
   const canvas = document.getElementById('reportCanvas');
   if (!canvas) return;
+  // A rebuilt canvas would duplicate a focused visual's body; close it first.
+  if (typeof vaExitFocus === 'function' && vaFocusedId) vaExitFocus();
   canvas.innerHTML = '';
   const page = currentPage();
   if (!page) return;
@@ -378,12 +381,8 @@ function buildVisualElement(v) {
   const head = document.createElement('div');
   head.className = 'rpt-visual-head';
   head.innerHTML = `<span class="rpt-visual-title">${escHtml(v.title || v.type)}</span>`;
-  const menuBtn = document.createElement('span');
-  menuBtn.className = 'rpt-visual-menu-btn';
-  menuBtn.textContent = '⋮';
-  menuBtn.addEventListener('mousedown', e => e.stopPropagation());
-  menuBtn.addEventListener('click', e => { e.stopPropagation(); openVisualContextMenu(v.id, menuBtn); });
-  head.appendChild(menuBtn);
+  // Focus / Show data / Sort / Export / More (report-visual-actions.js).
+  head.appendChild(buildVisualActions(v));
   el.appendChild(head);
 
   const body = document.createElement('div');
@@ -417,7 +416,7 @@ function buildVisualElement(v) {
   }
 
   el.addEventListener('mousedown', e => {
-    if (e.target.closest('.rpt-resize-handle') || e.target.closest('.rpt-visual-menu-btn')) return;
+    if (e.target.closest('.rpt-resize-handle') || e.target.closest('.rpt-va')) return;
     if (!selectedVisualIds.includes(v.id)) selectVisual(v.id, e.shiftKey);
     if (!reportEditMode) return;
     if (e.target.closest('.rpt-visual-body')) return; // let clicks inside the body (e.g. a slicer) work normally
@@ -572,22 +571,15 @@ function openVisualContextMenu(id, anchorEl, clientX, clientY) {
   if (!v) return;
   const menu = document.createElement('div');
   menu.className = 'rpt-context-menu';
-  if (anchorEl) {
-    const r = anchorEl.getBoundingClientRect();
-    menu.style.left = r.left + 'px'; menu.style.top = r.bottom + 4 + 'px';
-  } else {
-    menu.style.left = clientX + 'px'; menu.style.top = clientY + 'px';
-  }
+  if (!anchorEl) { menu.style.left = clientX + 'px'; menu.style.top = clientY + 'px'; }
   const items = [
     ['Edit', () => selectVisual(id)],
     ['Duplicate', () => { selectedVisualIds = [id]; duplicateSelectedVisuals(); }],
     ['Copy', () => { selectedVisualIds = [id]; copySelectedVisuals(); }],
-    ['Focus', () => focusVisual(id)],
-    ['Show Data', () => showVisualData(id)],
-    ['Explore', () => focusVisual(id)],
+    // Focus, Show data, Sort and Export are buttons on the visual's header
+    // now (report-visual-actions.js); "Explore" here only ever ran Focus.
     ['Drill Down', () => drillDownVisual(id)],
     ['Drill Through', () => drillThroughVisual(id)],
-    ['Export', () => exportVisualCSV(id)],
     ['Delete', () => { selectedVisualIds = [id]; deleteSelectedVisuals(); }],
   ];
   items.forEach(([label, fn]) => {
@@ -605,23 +597,7 @@ function openVisualContextMenu(id, anchorEl, clientX, clientY) {
 // clicking again (via the same toggle) restores it. Simpler than a real
 // modal-based explore view, but genuinely shows the visual full-size,
 // not a fake state.
-let focusedVisualId = null;
-function focusVisual(id) {
-  focusedVisualId = focusedVisualId === id ? null : id;
-  document.querySelectorAll('.rpt-visual').forEach(el => {
-    el.classList.toggle('rpt-focused', el.dataset.id === focusedVisualId);
-    el.classList.toggle('rpt-unfocused-dim', !!focusedVisualId && el.dataset.id !== focusedVisualId);
-  });
-}
-
-function showVisualData(id) {
-  const v = findVisual(id);
-  if (!v) return;
-  const source = tileSourceRows(v);
-  if (!source.ready) { showToast('Data is still loading'); return; }
-  const filtered = applyReportScopedFilters(source.rows, v);
-  showRowsOverlay(filtered.slice(0, 500), v.title || v.type);
-}
+// Focus and Show data live in report-visual-actions.js.
 
 // A genuine "next level of detail" drill down, not a fake menu item: adds
 // the next dimension not already in the visual's row well — the same
@@ -653,50 +629,79 @@ function drillThroughVisual(id) {
 // Generic version of viz-pane.js's showDrillThrough — that one is tightly
 // coupled to the old pivot's drillPath state; this one just shows whatever
 // rows it's handed, reusing the same .dt-overlay styling.
-function showRowsOverlay(rows, title) {
+// opts.tabs: [{ label, rows, total?, note? }] shows a tab per row set (Show
+// data uses it for "Shown in the visual" / "Underlying rows").
+function showRowsOverlay(rows, title, opts) {
+  const tabs = (opts && opts.tabs && opts.tabs.length) ? opts.tabs : [{ label: 'Underlying rows', rows }];
   const overlay = document.createElement('div');
   overlay.className = 'dt-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', (title || 'Data') + ', data');
   const panel = document.createElement('div');
   panel.className = 'dt-panel';
 
   const head = document.createElement('div');
   head.className = 'dt-head';
-  head.innerHTML = `<div><div class="dt-title">Underlying rows</div><div class="dt-sub">${escHtml(title || '')}</div></div>`;
-  const close = document.createElement('span');
+  head.innerHTML = `<div><div class="dt-title">${tabs.length > 1 ? 'Data' : escHtml(tabs[0].label)}</div><div class="dt-sub">${escHtml(title || '')}</div></div>`;
+  const close = document.createElement('button');
+  close.type = 'button';
   close.className = 'dt-close';
+  close.setAttribute('aria-label', 'Close');
   close.textContent = '\u00d7';
-  close.addEventListener('click', () => overlay.remove());
   head.appendChild(close);
 
+  const tabBar = document.createElement('div');
+  tabBar.className = 'dt-tabs';
+  tabBar.setAttribute('role', 'tablist');
+  if (tabs.length < 2) tabBar.hidden = true;
   const body = document.createElement('div');
   body.className = 'dt-body';
-  if (!rows.length) {
-    body.innerHTML = '<div class="no-saved" style="padding:24px;text-align:center;">No rows.</div>';
-  } else {
-    const cols = Object.keys(rows[0]);
-    let html = '<div class="pivot-scroll"><table><thead><tr>' + cols.map(c => `<th>${escHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
-    rows.forEach(r => {
-      html += '<tr>' + cols.map(c => {
-        const v = r[c];
-        const isNum = typeof v === 'number';
-        return `<td class="${isNum ? 'num-cell' : ''}">${v == null ? '\u2014' : escHtml(isNum ? fmt(v) : String(v))}</td>`;
-      }).join('') + '</tr>';
-    });
-    html += '</tbody></table></div>';
-    body.innerHTML = html;
-  }
-
   const foot = document.createElement('div');
   foot.className = 'dt-foot';
   const stat = document.createElement('span');
   stat.className = 'dt-stat';
-  stat.textContent = `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`;
   foot.appendChild(stat);
 
-  panel.appendChild(head); panel.appendChild(body); panel.appendChild(foot);
+  const show = i => {
+    const t = tabs[i];
+    tabBar.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('active', k === i); b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    const list = t.rows || [];
+    if (t.note) body.innerHTML = `<div class="no-saved" style="padding:24px;text-align:center;">${escHtml(t.note)}</div>`;
+    else if (!list.length) body.innerHTML = '<div class="no-saved" style="padding:24px;text-align:center;">No rows.</div>';
+    else {
+      const cols = Object.keys(list[0]);
+      let html = '<div class="pivot-scroll"><table><thead><tr>' + cols.map(c => `<th>${escHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
+      list.forEach(r => {
+        html += '<tr>' + cols.map(c => {
+          const v = r[c];
+          const isNum = typeof v === 'number';
+          return `<td class="${isNum ? 'num-cell' : ''}">${v == null ? '\u2014' : escHtml(isNum ? fmt(v) : String(v))}</td>`;
+        }).join('') + '</tr>';
+      });
+      body.innerHTML = html + '</tbody></table></div>';
+    }
+    const total = t.total != null ? t.total : list.length;
+    stat.textContent = `${total.toLocaleString()} row${total === 1 ? '' : 's'}` + (total > list.length ? `, first ${list.length.toLocaleString()} shown` : '');
+  };
+  tabs.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.textContent = t.label;
+    b.addEventListener('click', () => show(i));
+    tabBar.appendChild(b);
+  });
+
+  const dismiss = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } };
+  close.addEventListener('click', dismiss);
+  document.addEventListener('keydown', onKey);
+  panel.appendChild(head); panel.appendChild(tabBar); panel.appendChild(body); panel.appendChild(foot);
   overlay.appendChild(panel);
-  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  overlay.addEventListener('click', e => { if (e.target === overlay) dismiss(); });
   document.body.appendChild(overlay);
+  show(0);
+  close.focus();
 }
 
 // ── Compute + render each visual on the current page ────────────────────
@@ -819,6 +824,7 @@ function renderVisualFromRows(holder, v, filteredRows) {
     return;
   }
   applyValueAliases(v, chartData);
+  applyVisualSort(v, chartData);   // before overlays, so they follow the sorted order
   applyAnalyticsOverlays(v, chartData);
   // What is on screen, kept for Export to Excel. Recorded here because this
   // is the one point both engines (SQL pushdown and in-browser) pass through,

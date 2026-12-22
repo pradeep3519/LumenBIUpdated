@@ -1120,8 +1120,6 @@ header {
   overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(0,0,0,.25);}
 .rpt-visual.selected{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent);}
 .rpt-visual.drop-target{border-color:var(--accent);border-style:dashed;background:color-mix(in oklab,var(--accent) 6%,var(--surface));}
-.rpt-visual.rpt-focused{position:fixed !important;left:60px !important;top:60px !important;right:60px;bottom:60px;width:auto !important;height:auto !important;z-index:200;}
-.rpt-visual.rpt-unfocused-dim{opacity:.25;pointer-events:none;}
 .rpt-visual-head{display:flex;align-items:center;justify-content:space-between;padding:6px 9px;background:var(--surface2);
   border-bottom:1px solid var(--border);cursor:grab;user-select:none;flex-shrink:0;}
 .rpt-visual-head:active{cursor:grabbing;}
@@ -2317,6 +2315,7 @@ body.ws-readonly .rpt-resize-handle{display:none;}
 <script src="js/pivot-builder.js"></script>
 <script src="js/report-canvas.js"></script>
 <script src="js/report-canvas-ui.js"></script>
+<script src="js/report-visual-actions.js"></script>
 <script src="js/report-canvas-panels.js"></script>
 <script src="js/canvas-zoom.js"></script>
 <script src="js/report-filters-pane.js"></script>

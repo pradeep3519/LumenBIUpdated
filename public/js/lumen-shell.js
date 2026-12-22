@@ -101,6 +101,7 @@ function lmGoto(id) {
     lmStudioMode = false;
     document.body.classList.remove('lm-studio-mode');
   }
+  if (typeof vaExitFocus === 'function' && typeof vaFocusedId !== 'undefined' && vaFocusedId) vaExitFocus();
   // Leaving the report viewer for anywhere else ends it.
   if (id !== 'report' && typeof lmExitViewer === 'function') lmExitViewer();
   document.body.classList.toggle('lm-overview-mode', id === 'overview');

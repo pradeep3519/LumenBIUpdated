@@ -14,7 +14,7 @@
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
     "test:governance": "node scripts/test-governance.js && node scripts/test-governance-ui.js",
-    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell && npm run e2e:model-layout && npm run e2e:data-layout && npm run e2e:boot-race && npm run e2e:page-heads && npm run e2e:report-selection && npm run e2e:report-bookmarks && npm run e2e:report-card-fit && npm run e2e:report-rail-layout && npm run e2e:fonts && npm run e2e:report-font && npm run e2e:overview",
+    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell && npm run e2e:model-layout && npm run e2e:data-layout && npm run e2e:boot-race && npm run e2e:page-heads && npm run e2e:report-selection && npm run e2e:report-bookmarks && npm run e2e:report-card-fit && npm run e2e:report-rail-layout && npm run e2e:fonts && npm run e2e:report-font && npm run e2e:overview && npm run e2e:report-visual-actions",
     "e2e:matrix": "node scripts/e2e-matrix.js",
     "e2e:aggregate": "node scripts/e2e-aggregate.js",
     "spike": "node --expose-gc scripts/volume-spike.js",
@@ -47,7 +47,8 @@
     "e2e:report-rail-layout": "node scripts/e2e-report-rail-layout.js",
     "e2e:fonts": "node scripts/e2e-fonts.js",
     "e2e:report-font": "node scripts/e2e-report-font.js",
-    "e2e:overview": "node scripts/e2e-overview.js"
+    "e2e:overview": "node scripts/e2e-overview.js",
+    "e2e:report-visual-actions": "node scripts/e2e-report-visual-actions.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
