@@ -846,7 +846,13 @@ function renderVisualFromRows(holder, v, filteredRows) {
   };
 
   const def = chartTypeDef(v.type === 'card' ? 'kpi' : v.type);
-  if (v.type === 'table') { renderTileTable(holder, v, chartData); appendReportTableTotal(holder, v, chartData); return; }
+  if (v.type === 'table') {
+    // Rows cross-filter the page, like chart bars (report-visual-actions.js).
+    const interact = typeof vaInteract === 'function' ? vaInteract(v, chartData) : null;
+    renderTileTable(holder, v, chartData, interact ? { interact } : undefined);
+    appendReportTableTotal(holder, v, chartData);
+    return;
+  }
   if (v.type === 'kpi' || v.type === 'card') {
     holder.innerHTML = '';
     const labels = v.type === 'card' ? chartData.labels.slice(0, 1) : chartData.labels;

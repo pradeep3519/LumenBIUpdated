@@ -116,6 +116,30 @@ const check = (label, cond, detail) => {
   check('with cross-filter turned off for a visual, clicking it filters nothing', await page.evaluate(() => reportCrossFilter === null));
   await page.evaluate(id => { findVisual(id).interactions.crossFilter = true; renderOneVisual(findVisual(id)); }, ids.chart);
 
+  console.log('\nTable rows\n');
+  const fundTruth = await page.evaluate(() => {
+    const fund = String(rawData[0].FundName);
+    const rows = rawData.filter(r => String(r.FundName) === fund);
+    return { fund, strategies: [...new Set(rows.map(r => String(r.Strategy)))].sort(), aum: rows.reduce((a, r) => a + Number(r.AUM || 0), 0) };
+  });
+  await page.click(`#rptVisualBody-${ids.table} tr[data-label="${fundTruth.fund}"]`);
+  await page.waitForTimeout(500);
+  check(`clicking the "${fundTruth.fund}" row filters the chart to its strategy`, JSON.stringify((await labels(ids.chart)).sort()) === JSON.stringify(fundTruth.strategies), await labels(ids.chart));
+  check('...and the card to its AUM', Math.abs((await cardValue()) - fundTruth.aum) < 1e-6 * Math.max(1, fundTruth.aum), { got: await cardValue(), want: fundTruth.aum });
+  const marks = await page.evaluate(id => ({
+    sel: [...document.querySelectorAll(`#rptVisualBody-${id} tr.xf-selected`)].map(t => t.dataset.label),
+    dim: document.querySelectorAll(`#rptVisualBody-${id} tr.xf-dimmed`).length,
+    dash: typeof dashCrossFilter === 'undefined' ? null : dashCrossFilter,
+  }), ids.table);
+  check('...the clicked row is marked and the rest dimmed', JSON.stringify(marks.sel) === JSON.stringify([fundTruth.fund]) && marks.dim === truth.allFunds - 1, marks);
+  check('...and the Dashboard\u2019s own filter is left alone (it used to be set from here)', !marks.dash, marks.dash);
+  await page.evaluate(() => clearCrossFilter());
+  await page.focus(`#rptVisualBody-${ids.table} tr[data-label="${fundTruth.fund}"]`);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  check('Enter on a focused row filters too', await page.evaluate(() => !!reportCrossFilter));
+  await page.evaluate(() => clearCrossFilter());
+
   console.log('\nCombined categories and drill down\n');
   const combined = await labels(ids.multi);
   check('a chart with two category fields still shows them combined, as before', combined.length === truth.combos && combined.every(l => l.includes(' / ')), combined.slice(0, 2));

@@ -566,12 +566,17 @@ function wireDashCrossFilterClick(canvas, spec, chartData) {
   });
 }
 
-function renderTileTable(holder, spec, chartData) {
+// opts.interact (the Report): { onSelect(label), selected } makes each row a
+// button that cross-filters the report page, with the selected row marked.
+// Without it the Dashboard's own row cross-filter is wired, as before.
+function renderTileTable(holder, spec, chartData, opts) {
+  const ix = opts && opts.interact;
   let html = '<table class="dash-tile-table"><thead><tr><th>' + escHtml(spec.rows.join(' / ')) + '</th>';
   chartData.datasets.forEach(d => { html += `<th>${escHtml(d.label)}</th>`; });
   html += '</tr></thead><tbody>';
   chartData.labels.forEach((lbl, i) => {
-    html += `<tr class="dash-xfilter-row" data-label="${escAttr(lbl)}"><td class="row-key">${escHtml(lbl)}</td>`;
+    const state = ix && ix.selected != null ? (String(lbl) === ix.selected ? ' xf-selected' : ' xf-dimmed') : '';
+    html += `<tr class="dash-xfilter-row${state}" data-label="${escAttr(lbl)}"${ix ? ` tabindex="0" title="${escAttr(lbl + ': ' + (ix.hint || 'Click to filter the page'))}"` : ''}><td class="row-key">${escHtml(lbl)}</td>`;
     chartData.datasets.forEach(d => {
       const saved = vizConfig; vizConfig = spec.viz;
       const cell = vizFormatNumber(d.data[i]);
@@ -582,6 +587,13 @@ function renderTileTable(holder, spec, chartData) {
   });
   html += '</tbody></table>';
   holder.innerHTML = html;
+  if (ix) {
+    holder.querySelectorAll('.dash-xfilter-row').forEach(tr => {
+      tr.addEventListener('click', e => { e.stopPropagation(); ix.onSelect(tr.dataset.label); });
+      tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ix.onSelect(tr.dataset.label); } });
+    });
+    return;
+  }
   if (spec.rows.length === 1) {
     holder.querySelectorAll('.dash-xfilter-row').forEach(tr => {
       tr.addEventListener('click', () => toggleDashCrossFilter(spec.rows[0], tr.dataset.label, spec.id));
