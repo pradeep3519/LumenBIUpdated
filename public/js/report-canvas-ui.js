@@ -464,6 +464,10 @@ function wireVisualMove(e, el, v) {
   // keeps the group's relative layout intact.
   const moving = (selectedVisualIds.includes(v.id) ? selectedVisualIds : [v.id]).map(findVisual).filter(Boolean);
   const origins = moving.map(m => ({ v: m, x: m.x, y: m.y }));
+  // Visuals stay on the page, as in Power BI. A visual already past the
+  // edge (from before a page-size change) is not pulled back by the drag.
+  const bounds = typeof rptPageBounds === 'function' ? rptPageBounds(currentPage()) : { w: Infinity, h: Infinity };
+  const maxX = o => Math.max(o.x, bounds.w - o.v.w), maxY = o => Math.max(o.y, bounds.h - o.v.h);
   const move = ev => {
     const dx = (ev.clientX - startX) / z, dy = (ev.clientY - startY) / z;
     // Snap the dragged visual and carry the rest of a multi-select by the
@@ -471,8 +475,8 @@ function wireVisualMove(e, el, v) {
     const lead = origins.find(o => o.v.id === v.id) || origins[0];
     const sdx = lmSnap(lead.x + dx, ev) - lead.x, sdy = lmSnap(lead.y + dy, ev) - lead.y;
     origins.forEach(o => {
-      o.v.x = Math.max(0, o.x + sdx);
-      o.v.y = Math.max(0, o.y + sdy);
+      o.v.x = Math.max(0, Math.min(maxX(o), o.x + sdx));
+      o.v.y = Math.max(0, Math.min(maxY(o), o.y + sdy));
       const domEl = document.querySelector('.rpt-visual[data-id="' + o.v.id + '"]');
       if (domEl) { domEl.style.left = o.v.x + 'px'; domEl.style.top = o.v.y + 'px'; }
     });
@@ -490,10 +494,13 @@ function wireVisualResize(handle, el, v) {
     e.preventDefault(); e.stopPropagation();
     const startX = e.clientX, startY = e.clientY, startW = v.w, startH = v.h;
     const z = lmZoomScale();
+    const b = typeof rptPageBounds === 'function' ? rptPageBounds(currentPage()) : { w: Infinity, h: Infinity };
+    const capW = Math.max(startW, b.w - v.x), capH = Math.max(startH, b.h - v.y);
     const move = ev => {
       // Snap the far edge, not the size, so a resized visual ends on a line.
-      v.w = Math.max(160, lmSnap(v.x + startW + (ev.clientX - startX) / z, ev) - v.x);
-      v.h = Math.max(120, lmSnap(v.y + startH + (ev.clientY - startY) / z, ev) - v.y);
+      // It stops at the page edge.
+      v.w = Math.min(capW, Math.max(160, lmSnap(v.x + startW + (ev.clientX - startX) / z, ev) - v.x));
+      v.h = Math.min(capH, Math.max(120, lmSnap(v.y + startH + (ev.clientY - startY) / z, ev) - v.y));
       el.style.width = v.w + 'px'; el.style.height = v.h + 'px';
     };
     const up = () => {

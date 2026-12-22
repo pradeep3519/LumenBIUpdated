@@ -32,6 +32,7 @@ from "Next action".
 
 ## Completed on this branch
 
+- Report page is a white 16:9 sheet (1280 x 720) centred on grey, with View > Page size (16:9, 4:3, Letter, long page, custom). Visuals stay on the page; older reports keep their layout (2026-12-22). Test: `e2e-report-page.js`.
 - Report canvas fits its width when side panels open or close (Auto zoom, 2026-12-22).
 - Report ribbon in Power BI style: Home / Insert / View tabs, large labelled buttons, collapse with Ctrl+F1, remembered per person (2026-12-22). Test: `e2e-ribbon-tabs.js`.
 - Closed report read bypass through legacy `GET /api/workspaces/:id` (F1).
@@ -136,7 +137,6 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-0. Next build step: a real report page (white 16:9 page on a grey background, Fit to page), keeping existing reports' layout.
 1. Owner: run `npm run benchmark` against the SQL Server (see
    `docs/AUDIT.md` section 6c) and share `benchmark-results.md`. That decides
    whether `MAX_RAW_ROWS` and the pushdown rules need changing.

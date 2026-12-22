@@ -138,9 +138,82 @@ WELL_LAYOUTS.waterfall = [{ key: 'rows', label: 'Steps (in order)' }, { key: 'va
 
 function wellsFor(type) { return WELL_LAYOUTS[type] || [{ key: 'rows', label: 'Rows' }, { key: 'cols', label: 'Columns' }, { key: 'values', label: 'Values' }]; }
 
+// ── Page size ────────────────────────────────────────────────────────────
+// A page is a fixed white sheet, as in Power BI: 1280×720 (16:9) unless the
+// author picks another size. Pages saved before this have no `size`; they
+// get a sheet of at least 1280×720 that grows to fit what is on them,
+// computed each time and never saved, so no existing visual moves.
+const LM_PAGE_SIZES = [
+  { key: '16:9', label: '16:9 (1280 \u00d7 720)', w: 1280, h: 720 },
+  { key: '4:3', label: '4:3 (960 \u00d7 720)', w: 960, h: 720 },
+  { key: 'letter', label: 'Letter (816 \u00d7 1056)', w: 816, h: 1056 },
+  { key: 'tall', label: 'Long page (1280 \u00d7 1440)', w: 1280, h: 1440 },
+];
+const LM_PAGE_DEFAULT = { w: 1280, h: 720 };
+const LM_PAGE_PAD = 24;
+const LM_PAGE_MIN = { w: 320, h: 240 };
+const LM_PAGE_MAX = { w: 4000, h: 8000 };
+
+// How far the visuals reach. An older page with no size gets a little room
+// past its last visual; a sized page does not, so a visual placed flush
+// against the edge does not grow the sheet.
+function rptPageContentExtent(page) {
+  if (!page || !page.visuals || !page.visuals.length) return { w: 0, h: 0 };
+  const pad = page.size ? 0 : LM_PAGE_PAD;
+  return {
+    w: Math.max(...page.visuals.map(v => v.x + v.w)) + pad,
+    h: Math.max(...page.visuals.map(v => v.y + v.h)) + pad,
+  };
+}
+
+// The sheet as drawn. A sized page never hides a visual that sits past its
+// edge (after a switch to a smaller size, say): the sheet grows to show it.
+function rptPageSize(page) {
+  const base = page && page.size ? page.size : LM_PAGE_DEFAULT;
+  const c = rptPageContentExtent(page);
+  return { w: Math.max(base.w, c.w), h: Math.max(base.h, c.h) };
+}
+
+// The bounds a visual is kept inside while moved or resized: the chosen
+// size, or for an older page with no size, nothing to the right or below.
+function rptPageBounds(page) {
+  if (!page || !page.size) return { w: Infinity, h: Infinity };
+  return { w: page.size.w, h: page.size.h };
+}
+
+// Keeps a visual's top-left inside the page so the whole visual fits.
+function rptClampToPage(page, v) {
+  const b = rptPageBounds(page);
+  v.x = Math.max(0, Math.min(v.x, b.w - v.w));
+  v.y = Math.max(0, Math.min(v.y, b.h - v.h));
+  return v;
+}
+
+function setReportPageSize(w, h) {
+  const page = currentPage();
+  if (!page) return;
+  w = Math.round(Number(w)); h = Math.round(Number(h));
+  if (!Number.isFinite(w) || !Number.isFinite(h)) return;
+  w = Math.min(LM_PAGE_MAX.w, Math.max(LM_PAGE_MIN.w, w));
+  h = Math.min(LM_PAGE_MAX.h, Math.max(LM_PAGE_MIN.h, h));
+  page.size = { w, h };
+  renderReportCanvas();
+  if (typeof lmReapplyZoom === 'function') lmReapplyZoom();
+  if (typeof lmRefreshChrome === 'function') lmRefreshChrome();
+  const c = rptPageContentExtent(page);
+  if (c.w > w || c.h > h) showToast('Some visuals sit past the new page edge, so the page is drawn larger until they are moved', 'warn');
+}
+
+function rptPageSizeLabel(page) {
+  if (!page || !page.size) return 'Fit to content';
+  const p = LM_PAGE_SIZES.find(s => s.w === page.size.w && s.h === page.size.h);
+  return p ? p.key : page.size.w + ' \u00d7 ' + page.size.h;
+}
+
 function newPage(name) {
   return {
     id: 'page' + (reportPageSeq++), name: name || 'New Page', hidden: false,
+    size: { ...LM_PAGE_DEFAULT },
     visuals: [], pageFilters: {}, advFilters: {},
   };
 }
@@ -269,8 +342,8 @@ function addReportVisual(type) {
 // already placed, falling back to a cascade only when the page is full.
 function firstFreeSpot(page, w, h) {
   const GAP = 16, COLS = 4;
-  const canvas = document.getElementById('reportCanvas');
-  const width = (canvas && canvas.clientWidth) || 1100;
+  const sheet = rptPageSize(page), bounds = rptPageBounds(page);
+  const width = sheet.w, height = Math.min(bounds.h, Infinity);
   const overlaps = (x, y) => page.visuals.some(o =>
     x < o.x + o.w + GAP && x + w + GAP > o.x && y < o.y + o.h + GAP && y + h + GAP > o.y);
 
@@ -279,6 +352,7 @@ function firstFreeSpot(page, w, h) {
       const x = GAP + col * (w + GAP);
       const y = GAP + row * (h + GAP);
       if (x + w > width && col > 0) break;
+      if (y + h > height) break;
       if (!overlaps(x, y)) return { x, y };
     }
   }

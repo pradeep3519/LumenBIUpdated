@@ -135,6 +135,15 @@ gets implemented. It applies to every phase after Phase 0.
   (`lmRemountRibbons` does) so tab clicks rebuild the groups with current
   states. In tests, never let a ribbon re-mount while you have stubbed a
   global: groups capture function references at build time.
+- **A report page is a fixed sheet (2026-12-22).** `page.size` (new pages
+  1280x720) is drawn white and centred on grey; `rptPageSize(page)` is the
+  sheet as drawn (grows to show any visual past the edge), `rptPageBounds`
+  what drag, resize and drops are kept inside, `setReportPageSize(w, h)` and
+  View > Page size change it. Pages saved before this have no `size`: they
+  get a sheet of at least 1280x720 that grows to fit, never saved, so no
+  visual moves. Zoom fits the sheet (`lmContentExtent` in `canvas-zoom.js`),
+  inside a 24px gutter. In tests, drop on `#reportCanvas` and divide screen
+  offsets by `lmCanvasZoom`.
 - **The Report rail is one 300px column (S1).** Visualizations and Filters
   are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
   (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of

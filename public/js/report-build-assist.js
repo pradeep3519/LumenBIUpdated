@@ -71,7 +71,7 @@ function rbaWireCanvasDrop() {
     const y = Math.max(0, Math.round((e.clientY - r.top) / zoom));
     const numeric = payload.isMeasure || rbaIsNumeric(payload.field, payload.table);
     rbaAddVisual(numeric ? 'card' : 'table', {
-      x, y, tableKey: payload.table || currentTable,
+      x, y, clamp: true, tableKey: payload.table || currentTable,
       rows: numeric ? [] : [payload.field],
       values: numeric ? [{ name: payload.field, agg: payload.isMeasure ? 'measure' : 'sum',
         measureId: payload.isMeasure && typeof measures !== 'undefined' ? (measures.find(m => m.name === payload.field) || {}).id : undefined }] : [],
@@ -97,6 +97,7 @@ function rbaAddVisual(type, spec) {
   v.cols = spec.cols || [];
   v.values = spec.values || [];
   if (spec.title) v.title = spec.title;
+  if (spec.clamp && typeof rptClampToPage === 'function') rptClampToPage(currentPage(), v);
   (spec.rows || []).forEach(f => { if (typeof noteFieldTable === 'function') noteFieldTable(v, f, v.tableKey); });
   selectedVisualIds = [v.id];
   renderReportCanvas();
@@ -151,15 +152,22 @@ function rbaAddIdea(idea, at) {
 // Lays the ideas out left to right, wrapping, as a first page.
 function rbaAddStarterPage() {
   const { ideas } = rbaStarterIdeas();
-  let x = 20, y = 20, rowH = 0;
-  const wrap = document.querySelector('#pivotViewWrap .rpt-canvas-wrap');
-  const zoom = (typeof lmCanvasZoom !== 'undefined' && lmCanvasZoom) || 1;
-  const maxW = Math.max(700, Math.round(((wrap && wrap.clientWidth) || 1180) / zoom) - 20);
+  const GAP = 20;
+  // Wrap at the page's own width, not the window's: the page is the sheet.
+  // Each idea goes into the first row with room for it, so a narrow one
+  // fills a gap instead of starting a row that runs off the bottom.
+  const maxW = (typeof rptPageSize === 'function' ? rptPageSize(currentPage()).w : 1280) - GAP;
+  const rows = [];
   ideas.forEach(idea => {
-    if (x + idea.w > maxW) { x = 20; y += rowH + 20; rowH = 0; }
-    rbaAddIdea(idea, { x, y });
-    x += idea.w + 20;
-    rowH = Math.max(rowH, idea.h);
+    let row = rows.find(r => r.used + idea.w + GAP <= maxW);
+    if (!row) { row = { used: GAP, items: [] }; rows.push(row); }
+    row.items.push({ idea, x: row.used });
+    row.used += idea.w + GAP;
+  });
+  let y = GAP;
+  rows.forEach(r => {
+    r.items.forEach(({ idea, x }) => rbaAddIdea(idea, { x, y }));
+    y += Math.max(...r.items.map(i => i.idea.h)) + GAP;
   });
   selectedVisualIds = [];
   renderReportCanvas();

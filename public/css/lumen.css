@@ -1689,3 +1689,25 @@ body.rpt-dragging-field #pivotViewWrap .rpt-canvas-wrap { box-shadow: inset 0 0 
 .lm-rbody.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 56px); mask-image: linear-gradient(to right, transparent, #000 56px); }
 .lm-rbody.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
 .lm-rbody::-webkit-scrollbar { height: 0; }
+
+/* ── The report page (2026-12-22) ────────────────────────────────────────
+   A report page is a fixed white sheet centred on grey, as in Power BI,
+   instead of a canvas that filled whatever room the panels left. The
+   wrapper is a flex box and the sizer takes margin:auto, which centres the
+   page while it fits and, unlike justify-content:center, falls back to the
+   top-left edge when it is larger, so nothing is pushed out of scroll reach. */
+#pivotViewWrap .rpt-canvas-wrap {
+  display: flex;
+  padding: 24px;
+  background-color: color-mix(in oklch, var(--surface2) 70%, var(--bg));
+}
+#pivotViewWrap .rpt-canvas-sizer { margin: auto; flex: none; }
+#pivotViewWrap #reportCanvas {
+  min-width: 0; min-height: 0;
+  background-color: var(--surface);
+  box-shadow: 0 1px 2px oklch(25% .02 265 / .10), 0 4px 16px -6px oklch(25% .02 265 / .18);
+  outline: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+}
+/* An empty page still shows its starter ideas, centred on the sheet. */
+#pivotViewWrap #reportCanvas > .rpt-empty { position: absolute; inset: 0; margin: auto; height: fit-content; transform: scale(var(--lm-inv-zoom, 1)); }
+.lm-exporting #pivotViewWrap #reportCanvas { box-shadow: none; outline: none; }

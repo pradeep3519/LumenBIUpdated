@@ -78,11 +78,14 @@ const check = (label, cond, detail) => {
   await page.evaluate(() => { if (typeof lmToggleSidebar === 'function') lmToggleSidebar(); });
   await page.waitForTimeout(600);
 
-  console.log('\nA small report\n');
-  await page.evaluate(() => { currentPage().visuals.forEach(v => { v.w = Math.min(v.w, 300); v.x = Math.min(v.x, 340); }); renderReportCanvas(); });
-  await page.waitForTimeout(500);
+  console.log('\nA wide window\n');
+  // The page is 1280 wide; with room to spare Auto stops at 100%.
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await page.waitForTimeout(700);
   s = await st();
   check('Auto never enlarges past 100%', s.zoom === 1, s.zoom);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(700);
 
   console.log('\nThe person\u2019s choice\n');
   await page.evaluate(() => { lmSetZoom(0.75, 'manual'); markWorkspaceSaved(); });

@@ -396,7 +396,8 @@ const check = (label, cond, detail) => {
     value: (document.getElementById('lmZoomValue') || {}).textContent,
   }));
   check('a zoom control sits in the page bar', zoomBar.inPageBar && zoomBar.hasSlider, JSON.stringify(zoomBar));
-  check('it starts at 100%', zoomBar.value === '100%', zoomBar.value);
+  // Auto is the default: the page fits the width it has, never past 100%.
+  check('it starts on Auto, at or below 100%', /^\d+%$/.test(zoomBar.value || '') && parseInt(zoomBar.value, 10) <= 100, zoomBar.value);
 
   // The old implementation targeted `.rpt-page`, which does not exist, so the
   // percentage changed and the canvas did not. Check the pixels.

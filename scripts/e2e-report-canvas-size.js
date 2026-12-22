@@ -7,6 +7,10 @@
    room) beside a block of empty grey, and collapsing the sidebar left a gap
    too.
 
+   Since 2026-12-22 the canvas is a fixed page (1280x720 by default), so
+   "fills its space" means: in Auto the page uses the width it is given, up
+   to 100%, and is never wider than it. At a fixed zoom it is centred.
+
    Env:  PIVOT_URL / PIVOT_BASE, PIVOT_USER, PIVOT_PASS, CHROMIUM_PATH / PW_CHROME
    =========================================================================== */
 
@@ -28,7 +32,14 @@ const measure = page => page.evaluate(() => {
   const sizer = document.getElementById('reportCanvasSizer');
   return { wrap: wrap.clientWidth, sizer: Math.round(sizer.getBoundingClientRect().width), zoom: lmCanvasZoom };
 });
-const fills = m => m.sizer >= m.wrap - 2;
+// The wrapper keeps a 24px gutter each side (plus 4px for a scrollbar).
+const fills = m => m.sizer <= m.wrap && (m.zoom >= 0.999 || m.sizer >= m.wrap - 48 - 8);
+// Centred: equal gaps left and right.
+const centred = page => page.evaluate(() => {
+  const w = document.querySelector('#pivotViewWrap .rpt-canvas-wrap').getBoundingClientRect();
+  const c = document.getElementById('reportCanvasSizer').getBoundingClientRect();
+  return Math.abs((c.left - w.left) - (w.right - c.right)) <= 12;
+});
 
 async function openReport(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -47,7 +58,7 @@ async function openReport(browser, width) {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || process.env.PW_CHROME || undefined });
-  console.log('\nReport canvas fills its space\n');
+  console.log('\nThe report page fits its space\n');
 
   const narrow = await openReport(browser, 1024);
   let m = await measure(narrow.page);
@@ -103,12 +114,12 @@ async function openReport(browser, width) {
   m = await measure(wide.page);
   check('...and back up to 1440px', fills(m), m);
 
-  // A fixed zoom keeps its meaning: at 50% a small report still covers the
-  // view rather than shrinking into a corner.
+  // A fixed zoom keeps its meaning: at 50% the page is half size, centred,
+  // not stretched to cover the view.
   await wide.page.evaluate(() => lmSetZoom(0.5, 'manual'));
   await wide.page.waitForTimeout(200);
   m = await measure(wide.page);
-  check('at 50% zoom the canvas still covers the view', m.zoom === 0.5 && fills(m), m);
+  check('at 50% zoom the page is half size and centred', m.zoom === 0.5 && m.sizer <= m.wrap && await centred(wide.page), m);
   await wide.page.evaluate(() => lmSetZoom(1, 'manual'));
   check('no uncaught page errors at 1440px', wide.errors.length === 0, wide.errors);
 

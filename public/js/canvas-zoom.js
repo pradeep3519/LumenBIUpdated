@@ -54,17 +54,20 @@ function lmCanvasEls() {
   };
 }
 
-// The extent the report actually occupies. Fit-to-width against the viewport
-// would be meaningless — it is the content that has to fit.
+// The extent to fit is the page: a fixed white sheet (see rptPageSize in
+// report-canvas.js), centred on the grey around it.
 function lmContentExtent() {
-  const { wrap } = lmCanvasEls();
-  const fallbackW = wrap ? wrap.clientWidth : 1200;
-  const fallbackH = wrap ? wrap.clientHeight : 700;
   const page = typeof currentPage === 'function' ? currentPage() : null;
-  if (!page || !page.visuals.length) return { w: fallbackW, h: fallbackH };
-  const w = Math.max(...page.visuals.map(v => v.x + v.w)) + LM_CANVAS_PAD;
-  const h = Math.max(...page.visuals.map(v => v.y + v.h)) + LM_CANVAS_PAD;
-  return { w: Math.max(w, 320), h: Math.max(h, 240) };
+  if (typeof rptPageSize === 'function') return rptPageSize(page);
+  return { w: 1280, h: 720 };
+}
+
+// The room the page has: the wrapper less its gutter on both sides, and a
+// little more for the scrollbar the fit is meant to remove, which still
+// takes width while it is there.
+const LM_PAGE_GUTTER = 24;
+function lmAvailable(wrap) {
+  return { w: wrap.clientWidth - LM_PAGE_GUTTER * 2 - 4, h: wrap.clientHeight - LM_PAGE_GUTTER * 2 - 4 };
 }
 
 const lmClampZoom = z => Math.min(LM_ZOOM_MAX, Math.max(LM_ZOOM_MIN, z));
@@ -76,9 +79,8 @@ function lmFitReachable(mode) {
   const { wrap } = lmCanvasEls();
   if (!wrap) return true;
   const { w, h } = lmContentExtent();
-  const need = mode === 'fitWidth' || mode === 'auto'
-    ? (wrap.clientWidth - 4) / w
-    : Math.min((wrap.clientWidth - 4) / w, (wrap.clientHeight - 4) / h);
+  const a = lmAvailable(wrap);
+  const need = mode === 'fitWidth' || mode === 'auto' ? a.w / w : Math.min(a.w / w, a.h / h);
   return need >= LM_ZOOM_MIN;
 }
 
@@ -86,14 +88,10 @@ function lmFitZoom(mode) {
   const { wrap } = lmCanvasEls();
   if (!wrap) return 1;
   const { w, h } = lmContentExtent();
-  // The scrollbar the fit is meant to remove still takes width while it is
-  // there, so leave a little room or "fit to width" lands one pixel short and
-  // keeps it.
-  const availW = wrap.clientWidth - 4;
-  const availH = wrap.clientHeight - 4;
-  if (mode === 'fitWidth') return lmClampZoom(availW / w);
-  if (mode === 'auto') return lmClampZoom(Math.min(1, availW / w));
-  return lmClampZoom(Math.min(availW / w, availH / h));
+  const a = lmAvailable(wrap);
+  if (mode === 'fitWidth') return lmClampZoom(a.w / w);
+  if (mode === 'auto') return lmClampZoom(Math.min(1, a.w / w));
+  return lmClampZoom(Math.min(a.w / w, a.h / h));
 }
 
 // A CSS transform does not change layout size, so the wrapper would keep
@@ -106,13 +104,16 @@ function lmApplyCanvasZoom() {
   const { w, h } = lmContentExtent();
   const z = lmCanvasZoom;
 
-  // The canvas keeps its true size and is scaled; the sizer carries the
+  // The canvas is the page at its true size, scaled; the sizer carries the
   // scaled size as real layout, which is the only thing the scroll container
-  // measures. Both are floored at the viewport so a small report still fills
-  // the window instead of floating in a corner.
-  const canvasW = Math.max(w, wrap.clientWidth / z);
-  const canvasH = Math.max(h, wrap.clientHeight / z);
+  // measures. CSS centres the sizer in the grey wrapper.
+  const canvasW = w;
+  const canvasH = h;
 
+  // The empty-page panel is chrome, not report content: keep its text at
+  // its normal size when the page is zoomed out (up to 1.5x, so it still
+  // fits on the sheet).
+  canvas.style.setProperty('--lm-inv-zoom', String(Math.min(1.5, 1 / z)));
   canvas.style.transformOrigin = 'top left';
   canvas.style.transform = z === 1 ? '' : `scale(${z})`;
   canvas.style.width = canvasW + 'px';

@@ -11,6 +11,7 @@
 const LM_RIB_ICON = {
   chevup: '<polyline points="6 15 12 9 18 15"/>',
   chevdown: '<polyline points="6 9 12 15 18 9"/>',
+  pagesize: '<rect x="3" y="5" width="18" height="14" rx="1"/><polyline points="7 9 7 8 8 8"/><polyline points="17 15 17 16 16 16"/>',
   newpage: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/>',
   visual: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="17" x2="8" y2="11"/><line x1="12" y1="17" x2="12" y2="7"/><line x1="16" y1="17" x2="16" y2="13"/>',
   text: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
@@ -224,6 +225,7 @@ function lmReportRibbon() {
       { label: 'Align', icon: 'align', run: () => lmAlignMenu(lmRibAnchor('report', 'view:2')) },
       { label: 'Select', icon: 'select', run: lmSelectAllVisuals },
       { label: 'Bookmarks', icon: 'bookmark', run: lmBookmarksMenu },
+      { label: 'Page size', icon: 'pagesize', title: 'Page size: ' + (typeof rptPageSizeLabel === 'function' ? rptPageSizeLabel(typeof currentPage === 'function' ? currentPage() : null) : ''), run: lmPageSizeMenu },
     ] },
     { key: 'act', label: 'Share', tab: 'Home', items: [
       { label: 'Refresh', icon: 'refresh', run: lmCall('refreshData') },
@@ -422,6 +424,27 @@ function lmAlignMenu(anchor) {
 // exactly what the underlying reportFilters/visualFilters objects are. Kept
 // in the report snapshot so they survive a save.
 let lmBookmarks = [];
+
+// Page size, as in Power BI's Canvas settings. Presets, plus a custom size.
+function lmPageSizeMenu() {
+  const page = typeof currentPage === 'function' ? currentPage() : null;
+  if (!page) return;
+  const anchor = lmRibAnchor('report', 'view:5');
+  const cur = page.size;
+  const items = LM_PAGE_SIZES.map(p => [
+    (cur && cur.w === p.w && cur.h === p.h ? '\u2713 ' : '\u2003') + p.label,
+    () => setReportPageSize(p.w, p.h),
+  ]);
+  items.push([(cur && !LM_PAGE_SIZES.some(p => p.w === cur.w && p.h === cur.h) ? '\u2713 ' : '\u2003') + 'Custom size\u2026', () => {
+    const now = rptPageSize(page);
+    const ans = prompt('Page size in pixels, width \u00d7 height', now.w + ' x ' + now.h);
+    if (!ans) return;
+    const m = ans.match(/(\d+)\s*[x\u00d7*, ]\s*(\d+)/i);
+    if (!m) { showToast('Type the size as width x height, for example 1280 x 720', 'warn'); return; }
+    setReportPageSize(Number(m[1]), Number(m[2]));
+  }]);
+  lmPopupMenu(anchor, items);
+}
 
 function lmBookmarksMenu() {
   const anchor = lmRibAnchor('report', 'view:4');

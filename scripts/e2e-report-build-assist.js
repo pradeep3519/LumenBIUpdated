@@ -53,12 +53,13 @@ const check = (label, cond, detail) => {
   await page.click('[data-rba="starter"]');
   await page.waitForTimeout(1500);
   vs = await visuals();
-  const wrapW = await page.evaluate(() => document.querySelector('#pivotViewWrap .rpt-canvas-wrap').clientWidth);
+  // The page is the sheet now: starters wrap at its width, not the window's.
+  const wrapW = await page.evaluate(() => rptPageSize(currentPage()).w);
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const clashes = vs.flatMap((a, i) => vs.slice(i + 1).filter(b => overlap(a, b)).map(b => a.title + ' x ' + b.title));
   check(`"Add all" builds a starter page of ${ideas.length} visuals`, vs.length === ideas.length, vs.map(v => v.title));
   check('...laid out without overlaps', clashes.length === 0, clashes);
-  check('...within the visible canvas width', vs.every(v => v.x + v.w <= wrapW + 2), { wrapW, right: vs.map(v => v.x + v.w) });
+  check('...within the page width', vs.every(v => v.x + v.w <= wrapW + 2), { wrapW, right: vs.map(v => v.x + v.w) });
   const donut = vs.find(v => v.type === 'donut');
   if (donut) {
     const fit = await page.evaluate(id => {
@@ -77,12 +78,15 @@ const check = (label, cond, detail) => {
   const fieldRow = name => page.locator(`#rptFieldsTree [draggable="true"]:has(.fr-name:text-is("${name}"))`).first();
   const canvasPoint = await page.evaluate(() => { const r = document.querySelector('#pivotViewWrap .rpt-canvas-wrap').getBoundingClientRect(); return { x: r.left + 300, y: r.top + 200 }; });
   await page.evaluate(() => { const b = document.querySelector('[data-rba="blank"]'); });
-  await fieldRow('AUM').dragTo(page.locator('#pivotViewWrap .rpt-canvas-wrap'), { targetPosition: { x: 300, y: 200 } });
+  // Drop at a point on the page itself; the page sits inside a grey gutter
+  // and is scaled, so its own coordinates are the screen offset / zoom.
+  await fieldRow('AUM').dragTo(page.locator('#reportCanvas'), { targetPosition: { x: 300, y: 200 } });
   await page.waitForTimeout(800);
+  const dz = await page.evaluate(() => lmCanvasZoom);
   vs = await visuals();
   check('dropping a number on empty canvas makes a card of it', vs.length === 1 && vs[0].type === 'card' && vs[0].values[0] === 'AUM', vs);
-  check('...where it was dropped', vs[0] && Math.abs(vs[0].x - 300) < 40 && Math.abs(vs[0].y - 200) < 40, vs[0] && [vs[0].x, vs[0].y]);
-  await fieldRow('Strategy').dragTo(page.locator('#pivotViewWrap .rpt-canvas-wrap'), { targetPosition: { x: 40, y: 380 } });
+  check('...where it was dropped', vs[0] && Math.abs(vs[0].x - 300 / dz) < 40 && Math.abs(vs[0].y - 200 / dz) < 40, vs[0] && [vs[0].x, vs[0].y, 300 / dz, 200 / dz]);
+  await fieldRow('Strategy').dragTo(page.locator('#reportCanvas'), { targetPosition: { x: 40, y: 260 } });
   await page.waitForTimeout(800);
   vs = await visuals();
   check('dropping a category makes a table of it', vs.length === 2 && vs[1].type === 'table' && vs[1].rows[0] === 'Strategy', vs);
