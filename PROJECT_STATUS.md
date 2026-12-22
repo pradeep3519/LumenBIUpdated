@@ -57,6 +57,19 @@ from "Next action".
 - Report rail rebuilt as one 300px column (S1): Visualizations and Filters
   tabs, Fields always visible below a draggable divider, a count of active
   filters on the Filters tab. Dragging a field over a tab opens it.
+- Owner feedback 2026-12-22 (screenshots: picker spilling out of the rail,
+  icon-only mode buttons):
+  - One searchable field picker for the Filters pane and the wells; the
+    Build / Format / Analytics / Interact buttons are labelled.
+  - Appearance > Fonts: interface, heading and number fonts per person,
+    ten self-hosted faces including four monospace ones.
+  - Report theme font, saved with the report, per-visual override.
+  - Overview area: everyone lands there after signing in. Report catalogue
+    across workspaces, data refresh time and status per report, recently
+    active, Ask a question against a chosen dataset, and a read-only
+    full-screen viewer. Develop only for people who can author.
+  - Fixed on the way: Refresh said "Data refreshed" even when the load
+    failed.
 
 ## Files changed
 
@@ -72,8 +85,8 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 
 | Command | Result |
 |---|---|
-| `npm test` | Pass. 15 suites |
-| `npm run e2e` against `npm run start:sample` | Pass. 18 suites, two runs in a row (2026-12-22) |
+| `npm test` | Pass. 15 suites (governance now 45 checks, including report activity) |
+| `npm run e2e` against `npm run start:sample` | Pass. 21 suites, two runs in a row (2026-12-22) |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -110,8 +123,12 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. U18: restoring the last view on start-up reloads data that is already
+1. Interactivity (owner's picks, 2026-12-22): chart interactions (tooltips,
+   click to cross-filter, drill down), building visuals (drag feedback,
+   suggestions, empty states), visual header actions (focus mode, show
+   data, export, sort). One commit each.
+2. U18: restoring the last view on start-up reloads data that is already
    loaded (`docs/AUDIT.md` section 6a).
-2. A benchmark script for the owner to run against their SQL Server
+3. A benchmark script for the owner to run against their SQL Server
    (100k / 1M / 10M rows).
-3. F22 (Power BI connector) waits on the owner.
+4. F22 (Power BI connector) waits on the owner.

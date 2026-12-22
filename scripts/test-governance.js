@@ -125,6 +125,23 @@ function check(label, actual, expected) {
   check('alice cannot see a published report in a workspace she is not in', (await as('alice', `/api/reports/${opsRep.body.id}`)).status, 403);
   check('alice\u2019s unfiltered report list excludes it', (await as('alice', '/api/reports')).body.reports.filter(r => r.workspaceId === OPS).length, 0);
 
+  console.log('\n── Report activity (Overview: last opened, last refresh) ──');
+  const savedBefore = (await as('sysadmin', `/api/reports/${RID}`)).body.savedAt;
+  check('a viewer can record opening a published report', (await as('bob', `/api/reports/${RID}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'open' }) })).status, 200);
+  const refresh = await as('bob', `/api/reports/${RID}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'refresh', status: 'ok', ms: 412, rows: 1440 }) });
+  check('...and a data refresh', refresh.status, 200);
+  const listed = (await as('alice', `/api/reports?workspaceId=${FIN}`)).body.reports.find(r => r.id === RID);
+  check('the list shows who refreshed it last', listed && listed.activity && listed.activity.lastRefreshBy, 'bob');
+  check('...the refresh status and row count', listed && listed.activity && `${listed.activity.lastRefreshStatus}/${listed.activity.lastRefreshRows}`, 'ok/1440');
+  check('...and who opened it last', listed && listed.activity && listed.activity.lastOpenedBy, 'bob');
+  check('recording activity does not change the report\u2019s save time', (await as('sysadmin', `/api/reports/${RID}`)).body.savedAt, savedBefore);
+  check('a non-member CANNOT record activity on it', (await as('carol', `/api/reports/${RID}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'open' }) })).status, 403);
+  check('an unknown kind is refused', (await as('bob', `/api/reports/${RID}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'delete' }) })).status, 400);
+  check('a refresh needs a status', (await as('bob', `/api/reports/${RID}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'refresh' }) })).status, 400);
+  const draft = await as('alice', '/api/reports', { method: 'POST', body: JSON.stringify({ name: 'Activity draft', workspaceId: FIN, data: { v: 3 } }) });
+  check('a viewer CANNOT record activity on an unpublished draft', (await as('bob', `/api/reports/${draft.body.id}/activity`, { method: 'POST', body: JSON.stringify({ kind: 'open' }) })).status, 403);
+  await as('alice', `/api/reports/${draft.body.id}`, { method: 'DELETE' });
+
   console.log('\n── No back door through the old /api/workspaces/:id report route ──');
   // That legacy route read data/reports.json directly and checked only an
   // old isPrivate flag, so a non-member could read any report by id.

@@ -135,6 +135,24 @@ gets implemented. It applies to every phase after Phase 0.
   Anything that changes which filters are active must end up calling
   `renderFiltersPane()` or `fltRefreshData()`, which refresh the count on
   the Filters tab.
+- **Overview | Develop (2026-12-22).** Everyone lands on Overview after
+  signing in (`lmIsFreshSignIn` in `overview.js`; a reload restores the last
+  view, and a navigation that happens before the 350ms start-up landing
+  wins). Overview is the reader's area: catalogue, refresh times, recently
+  active, Ask a question, and a read-only full-screen viewer
+  (`lmEnterViewer` / `lmExitViewer`, body classes `lm-overview-mode`,
+  `lm-viewer-mode`). Develop is offered only when `lmCanDevelop()` (author
+  or admin somewhere, or system admin); `lmGoto` keeps everyone else in
+  Overview once roles have loaded. Report open/refresh times live in
+  `services/reportActivity.js` (`data/report-activity.json`, not in git),
+  posted by `ovRecordActivity`. `boot()` records its last error in
+  `lmLastLoadError`, so a failed refresh is reported and recorded as failed.
+- **Fonts:** `public/js/fonts.js` is the one list of choosable faces, used by
+  Appearance > Fonts (per person, `localStorage.lmFonts`) and the report
+  theme font (`reportTheme.font`, saved with the report, per-visual
+  `v.font`). Only add a face that `public/css/fonts.css` serves.
+- **Field pickers use `openFieldPicker(anchor, opts)`** (report-canvas-ui.js),
+  and any popup should place itself with `positionPopup()`.
 - **Browser tests switch tables with `selectTableAndWait(page, key)`**
   (`scripts/e2e-table.js`). Waiting for `rawData.length > 0` after a switch
   passes on the previous table's rows and builds visuals from the wrong

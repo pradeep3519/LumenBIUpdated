@@ -1347,6 +1347,14 @@ body.ws-readonly .rpt-resize-handle{display:none;}
          elements they were, so boot.js, governance.js, team-features.js and
          shell.js keep working against them untouched. -->
     <header class="lm-topbar">
+      <!-- Overview (read reports) | Develop (build them). overview.js -->
+      <div class="lm-modeswitch" id="lmModeSwitch" role="tablist" aria-label="App area">
+        <button type="button" role="tab" data-mode="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-mode="develop" aria-selected="false">Develop</button>
+      </div>
+      <!-- Shown instead of the authoring controls while a report is open in
+           the read-only viewer. Filled by ovRenderViewerBar(). -->
+      <div class="lm-viewer-bar" id="lmViewerBar"></div>
       <div class="lm-crumb">
         <span class="c-dim">Lumen&nbsp;BI</span>
         <span class="c-sep">/</span>
@@ -1466,6 +1474,65 @@ body.ws-readonly .rpt-resize-handle{display:none;}
      app's own state — the table catalogue, saved and published reports,
      workspace membership, refresh history — rather than fixtures, so it
      tells you the truth about this deployment on first load. -->
+<!-- ══ Overview: where everyone lands; all a report reader needs ═══════════
+     overview.js. Reports come from /api/reports across every workspace the
+     person belongs to; refresh and open times from the report activity
+     store. -->
+<div id="overviewViewWrap" class="view-page" style="display:none;">
+  <div class="ov-page">
+    <div class="ov-main">
+      <div class="ov-hero">
+        <h1 id="ovHello">Welcome</h1>
+        <p>Your reports, how fresh their data is, and answers to quick questions.</p>
+      </div>
+      <div class="ov-stats" id="ovSummary"></div>
+
+      <section class="ov-section" hidden>
+        <div class="ov-section-head"><h2>Recently active</h2></div>
+        <div class="ov-recent" id="ovRecent"></div>
+      </section>
+
+      <section class="ov-section">
+        <div class="ov-section-head">
+          <h2>All reports</h2>
+          <div class="ov-tools">
+            <label class="ov-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="ovSearch" placeholder="Search reports" aria-label="Search reports"/>
+            </label>
+            <select id="ovSort" aria-label="Sort reports">
+              <option value="active">Recently active</option>
+              <option value="refreshed">Last refreshed</option>
+              <option value="name">Name (by workspace)</option>
+            </select>
+          </div>
+        </div>
+        <div class="ov-chips" id="ovWsChips"></div>
+        <div class="ov-filter-note" id="ovFilterNote" hidden></div>
+        <div id="ovCatalogue"></div>
+      </section>
+    </div>
+
+    <aside class="ov-ask" aria-label="Ask a question">
+      <div class="ov-ask-head">
+        <h2>Ask a question</h2>
+        <button class="ov-link" id="ovAskClear" hidden>Clear</button>
+      </div>
+      <label class="ov-ask-label" for="ovAskTable">Dataset</label>
+      <select id="ovAskTable"></select>
+      <div class="ov-ask-source" id="ovAskSource"></div>
+      <div class="ov-ask-thread" id="ovAskThread" aria-live="polite"></div>
+      <div class="ov-ask-status" id="ovAskStatus" hidden></div>
+      <div class="ov-ask-suggestions" id="ovAskSuggestions"></div>
+      <div class="ov-ask-input">
+        <input type="text" id="ovAskInput" placeholder="e.g. Top 5 funds by AUM" aria-label="Your question"/>
+        <button class="btn btn-primary btn-sm" id="ovAskSend">Ask</button>
+      </div>
+      <div class="ov-ask-foot">Answers are worked out in the app from your data, and show their calculation. Nothing is sent to an outside AI service.</div>
+    </aside>
+  </div>
+</div>
+
 <div id="homeViewWrap" class="view-page" style="display:none;">
   <div class="lm-pagehead">
     <h1>Home</h1>
@@ -2285,6 +2352,7 @@ body.ws-readonly .rpt-resize-handle{display:none;}
 <script src="js/ribbons.js"></script>
 <script src="js/canvas-elements.js"></script>
 <script src="js/home.js"></script>
+<script src="js/overview.js"></script>
 <script src="js/explore.js"></script>
 </body>
 </html>

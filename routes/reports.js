@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { env } = require('../config/env');
 const ws = require('../services/workspaces');
+const activity = require('../services/reportActivity');
 
 const router = express.Router();
 const FILE = env.reportsFile || path.join(__dirname, '..', 'data', 'reports.json');
@@ -111,6 +112,19 @@ function summarise(r, user) {
     hasUnpublishedChanges: !!r.publishedAt && r.savedAt > r.publishedAt,
     canEdit: ws.canEditReport(r, user),
     isOwner: ws.isOwner(r, user),
+    // When it was last opened and its data last refreshed (Overview).
+    activity: activityFor(r.id),
+  };
+}
+
+function activityFor(id) {
+  const a = activity.get(FILE, id);
+  if (!a) return null;
+  return {
+    lastOpenedAt: a.lastOpenedAt || null, lastOpenedBy: a.lastOpenedBy || null, opens: a.opens || 0,
+    lastRefreshAt: a.lastRefreshAt || null, lastRefreshBy: a.lastRefreshBy || null,
+    lastRefreshStatus: a.lastRefreshStatus || null, lastRefreshMs: a.lastRefreshMs ?? null,
+    lastRefreshRows: a.lastRefreshRows ?? null, lastGoodRefreshAt: a.lastGoodRefreshAt || null,
   };
 }
 
@@ -146,6 +160,27 @@ router.get('/api/reports/:id', (req, res) => {
     data: body,
     servingDraft: wantsDraft,
   });
+});
+
+/* ── Activity ───────────────────────────────────────────────────────────── */
+
+// The browser reports an open or a data refresh of a report it has on
+// screen. Anyone who may view the report may record it; nothing else about
+// the report changes (savedAt stays put).
+router.post('/api/reports/:id/activity', (req, res) => {
+  const user = me(req);
+  const report = load().reports[req.params.id];
+  if (!report) return res.status(404).json({ error: 'No report with that id.' });
+  if (!ws.canViewReport(report, user)) return res.status(403).json({ error: 'You do not have access to this report.' });
+  const { kind, status, ms, rows } = req.body || {};
+  if (kind !== 'open' && kind !== 'refresh') return res.status(400).json({ error: "kind must be 'open' or 'refresh'." });
+  if (kind === 'refresh' && status !== 'ok' && status !== 'failed') return res.status(400).json({ error: "status must be 'ok' or 'failed'." });
+  try {
+    activity.record(FILE, report.id, kind, user, { status, ms, rows });
+  } catch (e) {
+    return res.status(500).json({ error: 'Could not record activity.' });
+  }
+  res.json({ ok: true, activity: activityFor(report.id) });
 });
 
 /* ── Create ─────────────────────────────────────────────────────────────── */
@@ -240,6 +275,7 @@ router.delete('/api/reports/:id', storeMutation((req, res) => {
   }
   delete store.reports[req.params.id];
   save(store);
+  try { activity.remove(FILE, req.params.id); } catch (e) { /* activity is informational */ }
   res.json({ ok: true });
 }));
 
@@ -282,6 +318,7 @@ function deleteReportsInWorkspace(workspaceId) {
     const doomed = Object.values(store.reports).filter(r => r.workspaceId === workspaceId);
     doomed.forEach(r => { delete store.reports[r.id]; });
     if (doomed.length) save(store);
+    if (doomed.length) { try { activity.remove(FILE, doomed.map(r => r.id)); } catch (e) { /* informational */ } }
     return doomed.length;
   });
 }

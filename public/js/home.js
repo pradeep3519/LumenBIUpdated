@@ -28,6 +28,13 @@ function lmToggleFavorite(key, label, kind) {
   renderHome();
 }
 const lmIsFavorite = key => lmFavorites().some(f => f.key === key);
+// Same, without repainting Home (the Overview catalogue repaints itself).
+function lmToggleFavoriteQuiet(key, label, kind) {
+  const favs = lmFavorites();
+  const i = favs.findIndex(f => f.key === key);
+  if (i >= 0) favs.splice(i, 1); else favs.push({ key, label, kind });
+  try { localStorage.setItem('lmFavorites', JSON.stringify(favs)); } catch (e) { /* ignore */ }
+}
 
 let lmHomeFilter = 'all';
 let lmHomeItems = [];
@@ -370,6 +377,12 @@ document.addEventListener('DOMContentLoaded', () => {
     lmLogRefresh(entry);
     try {
       const out = await inner.apply(this, args);
+      if (typeof lmLastLoadError !== 'undefined' && lmLastLoadError) {
+        entry.status = 'failed';
+        entry.ms = Date.now() - started;
+        entry.error = lmLastLoadError;
+        return out;
+      }
       entry.status = 'ok';
       entry.ms = Date.now() - started;
       entry.rows = (typeof rawData !== 'undefined' && Array.isArray(rawData)) ? rawData.length : 0;
@@ -383,6 +396,12 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       const wrap = document.getElementById('homeViewWrap');
       if (wrap && wrap.style.display !== 'none') lmRenderRefreshActivity();
+      // The Overview shows when each report's data was last refreshed, for
+      // everyone, so a refresh with a report open is recorded on the server.
+      if (typeof currentReportId !== 'undefined' && currentReportId && typeof ovRecordActivity === 'function'
+          && (entry.status === 'ok' || entry.status === 'failed')) {
+        ovRecordActivity(currentReportId, { kind: 'refresh', status: entry.status, ms: entry.ms, rows: entry.rows });
+      }
     }
   };
   wrapped.__lmWrapped = true;

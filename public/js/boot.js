@@ -173,8 +173,14 @@ async function fetchApi(url) {
 let bootSeq = 0;
 const bootSuperseded = seq => seq !== bootSeq;
 
+// The last load's error message, or null when it succeeded. boot() shows
+// the error itself and does not throw, so refreshData() and the Overview's
+// refresh record read this instead.
+let lmLastLoadError = null;
+
 async function boot() {
   const seq = ++bootSeq;
+  lmLastLoadError = null;
   // reportArea belonged to the old single-result Pivot Builder; the Report
   // workspace now shows its own loading state per-visual on the canvas, so
   // this is guarded rather than removed outright — boot() is shared by
@@ -288,6 +294,7 @@ async function boot() {
     }
   } catch(e) {
     if (bootSuperseded(seq)) return;
+    lmLastLoadError = (e && e.message) || String(e);
     rawData = [];
     fields = { numeric: [], dimensions: [] };
     document.getElementById('refreshInfo').innerHTML = '<span class="refresh-dot" style="background:var(--danger);"></span>Load failed';
@@ -342,6 +349,9 @@ async function refreshData() {
   document.getElementById('refreshInfo').innerHTML = '<span class="refresh-dot"></span>Refreshing…';
   if (typeof clearTableCache === 'function') clearTableCache();
   await boot();
+  // boot() reports a failed load on the page and returns normally; saying
+  // "Data refreshed" after that was wrong.
+  if (lmLastLoadError) { showToast('Refresh failed: ' + lmLastLoadError, 'error'); return; }
   if (typeof lastRefreshAt !== 'undefined') lastRefreshAt = Date.now();
   showToast('Data refreshed', 'ok');
 }

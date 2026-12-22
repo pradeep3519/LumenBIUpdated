@@ -279,7 +279,10 @@ function renderReportCanvas() {
   if (!page) return;
 
   if (!page.visuals.length) {
-    canvas.innerHTML = `<div class="empty-state rpt-empty">
+    // Readers (view mode, the Overview viewer) get no authoring prompt.
+    canvas.innerHTML = (typeof reportEditMode !== 'undefined' && !reportEditMode)
+      ? `<div class="empty-state rpt-empty"><h3>This page is empty</h3><p>Nothing has been added to this page yet.</p></div>`
+      : `<div class="empty-state rpt-empty">
       <h3>Build your report</h3>
       <p>Drag a field here or add a visual.</p>
       <button class="btn btn-primary btn-sm" onclick="addReportVisual()">+ Add Visual</button>

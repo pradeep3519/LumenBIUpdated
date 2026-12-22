@@ -209,12 +209,15 @@ async function applyWorkspaceSnapshot(snap) {
   if (typeof renderModelTableList === 'function') renderModelTableList();
 }
 
-async function loadReport(id) {
+// opts.published: open the copy everyone else sees (the Overview viewer),
+// even for the author. opts.quiet: no toast. Returns true when loaded.
+async function loadReport(id, opts) {
+  const o = opts || {};
   try {
     // Ask for the draft. The server downgrades this to the published copy
     // for anyone without edit rights, so it is a preference, not a bypass —
     // which means the caller doesn't have to know the person's role.
-    const res = await fetch(`/api/reports/${encodeURIComponent(id)}?draft=1`);
+    const res = await fetch(`/api/reports/${encodeURIComponent(id)}${o.published ? '' : '?draft=1'}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Could not load that report.');
     await applyWorkspaceSnapshot(json.data);
@@ -228,12 +231,18 @@ async function loadReport(id) {
     }
     if (typeof updatePublishState === 'function') updatePublishState(json);
     markWorkspaceSaved();
-    showToast(json.servingDraft
-      ? `Loaded "${json.name}"`
-      : `Loaded published "${json.name}" (read-only)`, 'ok');
+    if (!o.quiet) {
+      showToast(json.servingDraft
+        ? `Loaded "${json.name}"`
+        : `Loaded published "${json.name}" (read-only)`, 'ok');
+    }
     closeReportsModal();
+    // Overview shows when each report was last opened.
+    if (typeof ovRecordActivity === 'function') ovRecordActivity(json.id, { kind: 'open' });
+    return true;
   } catch (e) {
     showToast(e.message, 'error');
+    return false;
   }
 }
 

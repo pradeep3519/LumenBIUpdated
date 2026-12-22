@@ -26,6 +26,9 @@ const LM_ICON = {
 // `legacy` is the data-view value of the hidden .view-tab this destination
 // drives. Home and Explore have none — they are rendered by this shell.
 const LM_NAV = [
+  // Overview is the reader's area (overview.js). Not in the sidebar: it is
+  // reached from the Overview | Develop switch in the top bar.
+  { id: 'overview', label: 'Overview', title: 'Overview', sub: null, hidden: true },
   { group: 'Workspace' },
   { id: 'home', label: 'Home', title: 'Home', sub: null },
   { id: 'explore', label: 'Explore', title: 'Explore', sub: 'Guided analysis' },
@@ -41,6 +44,10 @@ const LM_NAV = [
 ];
 
 let lmCurrentView = 'home';
+// The start-up landing (below) only applies if nothing has navigated yet:
+// a link, a script or a quick click that got there first wins.
+let lmStartLandingDone = false;
+let lmNavigatedEarly = false;
 let lmStudioMode = false;
 
 function lmNavDef(id) { return LM_NAV.find(n => n.id === id); }
@@ -48,7 +55,7 @@ function lmNavDef(id) { return LM_NAV.find(n => n.id === id); }
 function renderLumenNav() {
   const host = document.getElementById('lmNav');
   if (!host) return;
-  host.innerHTML = LM_NAV.map(n => {
+  host.innerHTML = LM_NAV.filter(n => !n.hidden).map(n => {
     if (n.group) return `<div class="lm-nav-group">${n.group}</div>`;
     return `<button class="lm-nav-item" data-lm-view="${n.id}" title="${n.label}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${LM_ICON[n.id] || ''}</svg>
@@ -68,7 +75,7 @@ function lmAnimateView(id) {
     report: 'reportViewWrap',
   };
   const targetId = def && def.legacy ? pageIds[def.legacy]
-    : id === 'home' ? 'homeViewWrap' : 'exploreViewWrap';
+    : id === 'home' ? 'homeViewWrap' : id === 'overview' ? 'overviewViewWrap' : 'exploreViewWrap';
   const target = targetId && document.getElementById(targetId);
   if (!target || target.style.display === 'none') return;
   target.classList.remove('lm-view-enter');
@@ -80,27 +87,41 @@ function lmAnimateView(id) {
 // Routing. Legacy destinations delegate to the hidden tab; the two new ones
 // hide every .view-page and show their own.
 function lmGoto(id) {
-  const def = lmNavDef(id);
+  let def = lmNavDef(id);
   if (!def) return;
+  if (!lmStartLandingDone) lmNavigatedEarly = true;
+  // Develop is only for people who can author somewhere; once roles are
+  // known, anyone else stays in Overview (and the report viewer).
+  if (typeof lmCanDevelop === 'function' && typeof lmWorkspacesLoaded !== 'undefined' && lmWorkspacesLoaded
+      && !lmCanDevelop() && id !== 'overview' && !(id === 'report' && typeof lmViewerMode !== 'undefined' && lmViewerMode)) {
+    id = 'overview';
+    def = lmNavDef(id);
+  }
   if (lmStudioMode && id !== 'report') {
     lmStudioMode = false;
     document.body.classList.remove('lm-studio-mode');
   }
+  // Leaving the report viewer for anywhere else ends it.
+  if (id !== 'report' && typeof lmExitViewer === 'function') lmExitViewer();
+  document.body.classList.toggle('lm-overview-mode', id === 'overview');
   const home = document.getElementById('homeViewWrap');
   const explore = document.getElementById('exploreViewWrap');
+  const overview = document.getElementById('overviewViewWrap');
 
   if (def.legacy) {
     if (home) home.style.display = 'none';
     if (explore) explore.style.display = 'none';
+    if (overview) overview.style.display = 'none';
     const tab = document.querySelector(`.view-tab[data-view="${def.legacy}"]`);
     if (tab) tab.click();
   } else {
     document.querySelectorAll('.view-page').forEach(el => { el.style.display = 'none'; });
     document.querySelectorAll('.view-tab').forEach(b => b.classList.remove('active'));
-    const wrap = id === 'home' ? home : explore;
+    const wrap = id === 'home' ? home : id === 'overview' ? overview : explore;
     if (wrap) wrap.style.display = '';
     if (id === 'home' && typeof renderHome === 'function') renderHome();
     if (id === 'explore' && typeof renderExplore === 'function') renderExplore();
+    if (id === 'overview' && typeof renderOverview === 'function') renderOverview();
   }
 
   lmAnimateView(id);
@@ -109,7 +130,12 @@ function lmGoto(id) {
   document.querySelectorAll('.lm-nav-item').forEach(b => b.classList.toggle('active', b.dataset.lmView === id));
   updateWorkspaceTitle(id);
   lmSyncTopbarForView(id);
-  try { localStorage.setItem('lmView', id); } catch (e) { /* ignore */ }
+  try {
+    localStorage.setItem('lmView', id);
+    // Where Develop reopens when you switch back from Overview.
+    if (id !== 'overview' && !(typeof lmViewerMode !== 'undefined' && lmViewerMode)) localStorage.setItem('lmDevelopView', id);
+  } catch (e) { /* ignore */ }
+  if (typeof lmSyncModeSwitch === 'function') lmSyncModeSwitch();
 }
 
 // A new report opens in a focused studio surface. It reuses the existing
@@ -164,6 +190,7 @@ function lmSyncTopbarForView(id) {
   if (sel) sel.style.display = (id === 'home') ? 'none' : '';
   const exit = document.getElementById('lmStudioExitBtn');
   if (exit) exit.style.display = lmStudioMode ? '' : 'none';
+  if (sel && id === 'overview') sel.style.display = 'none';
 }
 
 // ── Save state ────────────────────────────────────────────────────────────
@@ -386,10 +413,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Land on Home unless the last session ended somewhere else. Deferred a
   // tick so boot()'s first table load has started and Home has data to show.
   setTimeout(() => {
-    let start = 'home';
-    try { start = localStorage.getItem('lmView') || 'home'; } catch (e) { /* ignore */ }
-    if (!lmNavDef(start)) start = 'home';
-    lmGoto(start);
+    // Everyone lands on Overview after signing in; a reload goes back to
+    // where you were (overview.js, lmIsFreshSignIn).
+    let start = 'overview';
+    const fresh = typeof lmIsFreshSignIn === 'function' ? lmIsFreshSignIn() : true;
+    if (!fresh) { try { start = localStorage.getItem('lmView') || 'overview'; } catch (e) { /* ignore */ } }
+    if (!lmNavDef(start)) start = 'overview';
+    if (!lmNavigatedEarly) lmGoto(start);
+    lmStartLandingDone = true;
     lmUpdateStatusBar();
     lmLastSnapshot = lmSnapshotJSON();
   }, 350);
