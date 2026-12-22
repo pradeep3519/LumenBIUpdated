@@ -480,6 +480,7 @@ function removeFromWell(v, wellKey, field) {
 const AGG_LABELS = {
   sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum',
   count: 'Count', distinct: 'Count (distinct)', measure: 'Measure',
+  latest: 'Latest',
 };
 
 function renderWellItems(v, wellKey) {
@@ -553,7 +554,9 @@ function openAggMenu(v, index, anchorEl) {
   menu.insertAdjacentHTML('beforeend',
     `<div class="lm-agg-menu-head">Summarize ${escHtml(item.name)} by</div>`);
 
-  ['sum', 'avg', 'min', 'max', 'count', 'distinct'].forEach(a => {
+  // "Latest" needs a date to go by; it is offered on values that carry one
+  // (an Explore answer opened as a report sets it).
+  ['sum', 'avg', 'min', 'max', 'count', 'distinct'].concat(item.dateField ? ['latest'] : []).forEach(a => {
     const el = document.createElement('div');
     el.className = 'rpt-context-item lm-agg-item' + (item.agg === a ? ' checked' : '');
     el.innerHTML = `<span class="agg-tick">${item.agg === a ? '✓' : ''}</span>`

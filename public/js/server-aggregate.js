@@ -47,6 +47,11 @@ function canAggregateServerSide(spec) {
   if ((spec.measures || []).some(m => m.agg === 'measure')) {
     return { ok: false, why: 'uses a custom measure' };
   }
+  // "Latest" picks each cell's most recent month from its own rows; a single
+  // GROUP BY cannot express that.
+  if ((spec.measures || []).some(m => m.agg === 'latest')) {
+    return { ok: false, why: 'uses a latest-value aggregation' };
+  }
   // Percent-of-total needs the grand total as well as each cell; the single
   // GROUP BY we issue doesn't carry it.
   if ((spec.measures || []).some(m => m.agg === 'pct' || m.agg === 'pctcol')) {

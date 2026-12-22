@@ -143,12 +143,9 @@ function exploreAgg(rows, agg) {
   if (!exploreMeasure || typeof cellValueFor !== 'function') return 0;
   const a = agg || exploreEffAgg();
   let use = rows;
-  if (a === 'latest') {
-    const dc = exploreDateColumn();
-    let max = -Infinity;
-    rows.forEach(r => { const i = exploreRowIdx(r, dc); if (i !== null && i > max) max = i; });
-    use = isFinite(max) ? rows.filter(r => exploreRowIdx(r, dc) === max) : [];
-  }
+  // The same rule the Report's "Latest" uses (pivot-builder.js), so an
+  // answer opened as a report shows the same numbers.
+  if (a === 'latest') use = latestPeriodRows(rows, exploreDateColumn());
   const spec = { name: exploreMeasure, agg: a === 'latest' ? 'sum' : a };
   const v = cellValueFor(spec, use, use.map(r => r[exploreMeasure]));
   return typeof v === 'number' ? v : Number(String(v).replace('%', '')) || 0;
@@ -1179,6 +1176,7 @@ function exploreOpenAsReport(alsoSave) {
   const dim = exploreDimension;
   const period = explorePeriodLabel();
   const filters = exploreFilters.slice();
+  const topN = exploreTopN ? { n: exploreTopN.n, dir: exploreTopN.dir } : null;
 
   const dateVals = (lo, hi) => {
     if (!dc || !w) return null;
@@ -1189,7 +1187,6 @@ function exploreOpenAsReport(alsoSave) {
   const windowDates = w ? dateVals(w.lo, w.hi) : null;
   let lastIdx = -Infinity;
   if (dc) rows.forEach(r => { const i = exploreRowIdx(r, dc); if (i !== null && i > lastIdx) lastIdx = i; });
-  const latestDates = isFinite(lastIdx) ? dateVals(lastIdx, lastIdx) : null;
   if (windowDates && windowDates.length > 400) {
     showToast('That period has too many distinct dates to carry into a report filter — pick a shorter period first', 'warn');
     return;
@@ -1208,20 +1205,34 @@ function exploreOpenAsReport(alsoSave) {
   const dateAdv = dates => (dc && dates && dates.length && !(explorePeriod === 'all' && dates === windowDates)
     ? { [dc]: { mode: 'advanced', join: 'or', conds: dates.map(v => ({ op: 'is', val: v })) } } : {});
 
-  const reportAgg = agg === 'latest' ? 'sum' : agg;
-  const pointDates = agg === 'latest' ? latestDates : windowDates;
-  const pointLabel = agg === 'latest' && isFinite(lastIdx) ? exploreIdxLabel(lastIdx) : period;
+  // "Latest" travels as itself (each member's own latest month inside the
+  // period), not as a filter to the single latest date, which kept only the
+  // members that happened to report on that one day.
+  const isLatest = agg === 'latest';
+  const pointDates = windowDates;
+  const pointLabel = isLatest && isFinite(lastIdx) ? exploreIdxLabel(lastIdx) : period;
+  // Top N / bottom N: the exact members Explore ranked, in its order.
+  const ranked = dim ? exploreGroup(exploreRows(false, dim), dim)
+    .filter(g => g.key !== '(blank)' && Number.isFinite(g.value))
+    .sort((a, b) => (topN && topN.dir === 'bottom') ? a.value - b.value : b.value - a.value) : [];
+  const topMembers = topN && dim ? ranked.slice(0, topN.n).map(g => g.key) : null;
+  const sortDir = topN && topN.dir === 'bottom' ? 'asc' : 'desc';
   const scope = filters.length ? ' · ' + filters.map(f => f.value).join(', ') : '';
   const page = currentPage();
   page.name = `${exploreMeasure} by ${dim || 'month'}`;
 
-  const mk = (type, x, y, wd, h, rowField, title, dates) => {
+  const mk = (type, x, y, wd, h, rowField, title, dates, ranking) => {
     const v = newVisualSpec(type, x, y);
     v.w = wd; v.h = h; v.title = title;
     v.tableKey = table;
     v.rows = rowField ? [rowField] : [];
-    v.values = [{ name: exploreMeasure, agg: reportAgg }];
+    v.values = [isLatest ? { name: exploreMeasure, agg: 'latest', dateField: dc } : { name: exploreMeasure, agg }];
     v.advFilters = Object.assign({}, memberAdv, dateAdv(dates));
+    if (ranking) {
+      // Same members and order as the ranked answer.
+      if (topMembers) v.advFilters[rowField] = { mode: 'advanced', join: 'or', conds: topMembers.map(k => ({ op: 'is', val: k })) };
+      v.sort = { by: 'value', dir: sortDir };
+    }
     // Explore shows compact figures (3.43B); a report visual defaults to the
     // full number, which would make the same figure look different.
     if (v.viz && v.viz.numbers) Object.assign(v.viz.numbers, { compact: true, decimals: 2, prefix: '',
@@ -1229,11 +1240,12 @@ function exploreOpenAsReport(alsoSave) {
     page.visuals.push(v);
     return v;
   };
-  const label = `${EXPLORE_AGG_LABEL[agg] === 'Latest' ? '' : EXPLORE_AGG_LABEL[agg] + ' '}${exploreMeasure}`;
+  const label = `${EXPLORE_AGG_LABEL[agg]} ${exploreMeasure}`;
+  const rankTitle = topMembers ? `${topN.dir === 'bottom' ? 'Bottom' : 'Top'} ${topMembers.length} ${dim} by ${label}` : `${label} by ${dim}`;
   mk('card', 16, 16, 300, 150, null, `${label} · ${pointLabel}${scope}`, pointDates);
-  if (dim) mk('table', 16, 182, 300, 318, dim, `${dim} detail · ${pointLabel}`, pointDates);
+  if (dim) mk('table', 16, 182, 300, 318, dim, `${topMembers ? rankTitle : dim + ' detail'} · ${period}${scope}`, pointDates, true);
   if (dc) mk('line', 332, 16, 932, 240, dc, `${label} by month · ${period}${scope}`, windowDates);
-  if (dim) mk('bar', 332, 272, 932, 228, dim, `${label} by ${dim} · ${pointLabel}${scope}`, pointDates);
+  if (dim) mk('bar', 332, 272, 932, 228, dim, `${rankTitle} · ${period}${scope}`, pointDates, true);
 
   const nameInput = document.getElementById('reportNameInput');
   if (nameInput) nameInput.value = `Explore — ${exploreMeasure} by ${dim || 'month'}`;

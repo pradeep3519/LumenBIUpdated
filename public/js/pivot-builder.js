@@ -34,7 +34,34 @@ function applyAgg() { if (aggModalTarget!==null) { zones.values[aggModalTarget].
 // "Strategy" alone does not identify a column when eleven tables carry one;
 // Power BI has no equivalent step only because its wells hold qualified
 // references from the start. Every other aggregation ignores it.
+// "Latest": the rows in the most recent month among `rows`, by `dateField`.
+// One rule for Explore and the Report, so an answer opened as a report shows
+// the same numbers: each group (an investor, a strategy) uses its OWN latest
+// month, and a total uses the latest month across everything it covers.
+// Month parsing is Explore's (exploreParseDate) when it is loaded, so a
+// monthly snapshot dated the 1st stays in its own month in every time zone.
+function latestPeriodRows(rows, dateField) {
+  if (!dateField || !rows.length) return [];
+  const parse = typeof exploreParseDate === 'function' ? exploreParseDate : (val => {
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+    const m = typeof val === 'string' && /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/.exec(val.trim());
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3] || 1)) : null;
+  });
+  let max = -Infinity;
+  const idx = new Array(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const d = parse(rows[i][dateField]);
+    idx[i] = d ? d.getFullYear() * 12 + d.getMonth() : null;
+    if (idx[i] !== null && idx[i] > max) max = idx[i];
+  }
+  return isFinite(max) ? rows.filter((r, i) => idx[i] === max) : [];
+}
+
 function cellValueFor(v, subsetRows, allValsForPct, cellFilters, fieldTables) {
+  if (v.agg === 'latest') {
+    const use = latestPeriodRows(subsetRows, v.dateField);
+    return computeValue(use.map(r => r[v.name]), 'sum', allValsForPct);
+  }
   if (v.agg === 'measure') {
     return typeof evaluateMeasure === 'function'
       ? evaluateMeasure(v.measureId, subsetRows, cellFilters, fieldTables)
