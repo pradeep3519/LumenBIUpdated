@@ -364,6 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
   on('lmUndoBtn', lmUndo);
   on('lmRedoBtn', lmRedo);
   on('lmThemeBtn', lmToggleTheme);
+  on('lmFontsBtn', () => { if (typeof openFontSettings === 'function') openFontSettings(); });
   on('lmPreviewBtn', lmTogglePreview);
   on('lmBellBtn', lmShowNotices);
 

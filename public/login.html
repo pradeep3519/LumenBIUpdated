@@ -293,6 +293,17 @@ button[type=submit] .ic{width:16px;height:16px;}
 // that ignores it.
 try {
   if (localStorage.getItem('lmTheme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  // Same for a saved font choice (Appearance > Fonts). js/fonts.js is behind
+  // sign-in, so the family names are repeated here; keep them in step.
+  try {
+    const f = JSON.parse(localStorage.getItem('lmFonts') || '{}') || {};
+    const fam = { 'inter-tight': "'Inter Tight'", inter: "'Inter'", 'ibm-plex-sans': "'IBM Plex Sans'", 'source-sans-3': "'Source Sans 3'",
+      manrope: "'Manrope'", 'space-grotesk': "'Space Grotesk'", 'jetbrains-mono': "'JetBrains Mono'", 'fira-code': "'Fira Code'",
+      'source-code-pro': "'Source Code Pro'", 'roboto-mono': "'Roboto Mono'", system: 'system-ui', 'system-mono': 'ui-monospace' };
+    [['sans', '--font-sans'], ['display', '--font-display'], ['mono', '--font-mono']].forEach(([k, t]) => {
+      if (fam[f[k]]) document.documentElement.style.setProperty(t, fam[f[k]] + ',ui-sans-serif,system-ui,sans-serif');
+    });
+  } catch (e) { /* ignore */ }
 } catch (e) { /* storage blocked — light is the default anyway */ }
 
 const form = document.getElementById('loginForm');
