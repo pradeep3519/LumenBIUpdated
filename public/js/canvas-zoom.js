@@ -12,7 +12,23 @@
 //     a promise to keep recomputing one.
 
 let lmCanvasZoom = 1;
-let lmZoomMode = 'manual';                       // 'manual' | 'fitWidth' | 'fitPage'
+// 'auto' (the default): shrink the page to the width available, never past
+// 100%, and keep doing so as panes open and close, like Power BI's Fit. The
+// person's own choice is remembered (lmZoomPref).
+let lmZoomMode = 'auto';                         // 'auto' | 'manual' | 'fitWidth' | 'fitPage'
+const LM_ZOOM_PREF_KEY = 'lmZoomPref';
+(function lmLoadZoomPref() {
+  try {
+    const p = JSON.parse(localStorage.getItem(LM_ZOOM_PREF_KEY) || 'null');
+    if (p && ['auto', 'manual', 'fitWidth', 'fitPage'].includes(p.mode)) {
+      lmZoomMode = p.mode;
+      if (p.mode === 'manual' && Number.isFinite(p.zoom)) lmCanvasZoom = Math.min(4, Math.max(0.1, p.zoom));
+    }
+  } catch (e) { /* default */ }
+})();
+function lmSaveZoomPref() {
+  try { localStorage.setItem(LM_ZOOM_PREF_KEY, JSON.stringify({ mode: lmZoomMode, zoom: lmCanvasZoom })); } catch (e) { /* ignore */ }
+}
 const LM_ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 // 10%, not 25%. A report three or four screens wide is a real thing people
 // build, and Fit to width has to actually fit it rather than stopping at a
@@ -25,7 +41,8 @@ const LM_CANVAS_PAD = 24;                        // breathing room around the co
 
 const lmZoomLabel = () => Math.round(lmCanvasZoom * 100) + '%';
 const lmZoomModeLabel = () =>
-  lmZoomMode === 'fitWidth' ? 'Fit to width'
+  lmZoomMode === 'auto' ? 'Auto'
+  : lmZoomMode === 'fitWidth' ? 'Fit to width'
   : lmZoomMode === 'fitPage' ? 'Fit to page'
   : lmZoomLabel();
 
@@ -59,7 +76,7 @@ function lmFitReachable(mode) {
   const { wrap } = lmCanvasEls();
   if (!wrap) return true;
   const { w, h } = lmContentExtent();
-  const need = mode === 'fitWidth'
+  const need = mode === 'fitWidth' || mode === 'auto'
     ? (wrap.clientWidth - 4) / w
     : Math.min((wrap.clientWidth - 4) / w, (wrap.clientHeight - 4) / h);
   return need >= LM_ZOOM_MIN;
@@ -75,6 +92,7 @@ function lmFitZoom(mode) {
   const availW = wrap.clientWidth - 4;
   const availH = wrap.clientHeight - 4;
   if (mode === 'fitWidth') return lmClampZoom(availW / w);
+  if (mode === 'auto') return lmClampZoom(Math.min(1, availW / w));
   return lmClampZoom(Math.min(availW / w, availH / h));
 }
 
@@ -121,6 +139,7 @@ function lmApplyCanvasZoom() {
 function lmSetZoom(z, mode) {
   lmCanvasZoom = lmClampZoom(z);
   lmZoomMode = mode || 'manual';
+  lmSaveZoomPref();
   lmApplyCanvasZoom();
   if (typeof lmRefreshChrome === 'function') lmRefreshChrome();
 }
@@ -129,6 +148,7 @@ function lmSetZoomMode(mode) {
   if (mode === 'manual') return lmSetZoom(1, 'manual');
   lmZoomMode = mode;
   lmCanvasZoom = lmFitZoom(mode);
+  lmSaveZoomPref();
   lmApplyCanvasZoom();
   if (typeof lmRefreshChrome === 'function') lmRefreshChrome();
 }
@@ -161,6 +181,7 @@ function lmCycleCanvasZoom() {
 function lmZoomMenu(anchor) {
   if (typeof closeAnyOpenMenu === 'function') closeAnyOpenMenu();
   const items = [
+    ['Auto (fit width, up to 100%)', () => lmSetZoomMode('auto'), lmZoomMode === 'auto'],
     ['Fit to width', () => lmSetZoomMode('fitWidth'), lmZoomMode === 'fitWidth'],
     ['Fit to page', () => lmSetZoomMode('fitPage'), lmZoomMode === 'fitPage'],
     ['Default (100%)', () => lmSetZoom(1, 'manual'), lmZoomMode === 'manual' && lmCanvasZoom === 1],
@@ -240,7 +261,7 @@ function wireCanvasZoom() {
 
   window.addEventListener('resize', lmReapplyZoom);
   lmWatchCanvasSize();
-  lmApplyCanvasZoom();
+  lmReapplyZoom();
 }
 
 // The canvas is floored at its container's size, so it has to be re-measured
