@@ -172,6 +172,8 @@ function tableNodeEl(opts) {
       e.dataTransfer.setData('text/plain', JSON.stringify({
         field: c, isMeasure: !!opts.isMeasure, table: opts.tableKey,
       }));
+      // The payload is unreadable until the drop; drag feedback needs it now.
+      if (typeof rbaStartDrag === 'function') rbaStartDrag({ field: c, isMeasure: !!opts.isMeasure, table: opts.tableKey, numeric: !!opts.isNumeric(c) });
     });
     node.appendChild(row);
   });
@@ -329,7 +331,7 @@ function renderPropertiesPanel() {
   if (selectedVisualIds.length > 1) { renderMultiSelectProps(body); return; }
   if (!v) { body.innerHTML = ''; return; }
 
-  if (reportPropsTab === 'build') renderBuildTab(body, v);
+  if (reportPropsTab === 'build') { renderBuildTab(body, v); if (typeof rbaRenderSuggestions === 'function') rbaRenderSuggestions(body, v); }
   else if (reportPropsTab === 'format') renderFormatTab(body, v);
   else if (reportPropsTab === 'analytics') renderAnalyticsTab(body, v);
   else if (reportPropsTab === 'interactions') renderInteractionsTab(body, v);

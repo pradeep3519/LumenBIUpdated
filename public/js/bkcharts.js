@@ -1449,8 +1449,16 @@ function bkRenderPie(c, labels, datasets, opts) {
 
   if (o.donut) {
     const g = bkEl('g', { 'pointer-events': 'none' }, c.root);
-    bkEl('text', { x: cx, y: cy - 4, 'text-anchor': 'middle', fill: c.th.text,
-      'font-size': 20, 'font-weight': 600 }, g).textContent = bkNum(total);
+    // The full figure when it fits inside the hole, else the short form
+    // (91.1B); a long total used to run over the ring.
+    const full = bkNum(total);
+    const hole = rInner * 2 - 12;
+    const fits = str => str.length * 20 * 0.6 <= hole;
+    const big = bkEl('text', { x: cx, y: cy - 4, 'text-anchor': 'middle', fill: c.th.text,
+      'font-size': 20, 'font-weight': 600 }, g);
+    big.textContent = fits(full) ? full : bkAxisNum(total);
+    if (!fits(big.textContent)) big.setAttribute('font-size', Math.max(11, Math.floor(hole / (big.textContent.length * 0.6))));
+    if (big.textContent !== full) bkEl('title', null, big).textContent = full;
     bkEl('text', { x: cx, y: cy + 16, 'text-anchor': 'middle', fill: c.th.muted,
       'font-size': 11 }, g).textContent = 'Total';
   }

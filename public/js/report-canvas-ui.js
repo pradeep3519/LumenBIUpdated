@@ -286,11 +286,12 @@ function renderReportCanvas() {
     // Readers (view mode, the Overview viewer) get no authoring prompt.
     canvas.innerHTML = (typeof reportEditMode !== 'undefined' && !reportEditMode)
       ? `<div class="empty-state rpt-empty"><h3>This page is empty</h3><p>Nothing has been added to this page yet.</p></div>`
-      : `<div class="empty-state rpt-empty">
+      : (typeof rbaEmptyPageHtml === 'function' ? rbaEmptyPageHtml() : `<div class="empty-state rpt-empty">
       <h3>Build your report</h3>
       <p>Drag a field here or add a visual.</p>
       <button class="btn btn-primary btn-sm" onclick="addReportVisual()">+ Add Visual</button>
-    </div>`;
+    </div>`);
+    if (reportEditMode && typeof rbaWireEmptyPage === 'function') rbaWireEmptyPage(canvas);
     return;
   }
 
@@ -402,8 +403,13 @@ function buildVisualElement(v) {
     // expected interaction in any BI authoring tool, and previously the
     // ONLY way to add fields was the small wells in the properties panel,
     // which nothing on the canvas pointed a person toward.
-    el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop-target'); });
-    el.addEventListener('dragleave', () => el.classList.remove('drop-target'));
+    el.addEventListener('dragover', e => {
+      e.preventDefault();
+      el.classList.add('drop-target');
+      // "Add AUM to Y Axis": which well this drop will use (report-build-assist.js).
+      if (typeof rbaDropHint === 'function' && rbaDrag) el.dataset.dropHint = rbaDropHint(v);
+    });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) { el.classList.remove('drop-target'); delete el.dataset.dropHint; } });
     el.addEventListener('drop', e => {
       e.preventDefault();
       el.classList.remove('drop-target');
@@ -824,7 +830,9 @@ function renderVisualFromRows(holder, v, filteredRows) {
 
   const chartData = computeTileChartData(v, filteredRows);
   if (!chartData) {
-    holder.innerHTML = '<div class="no-saved" style="padding:16px;text-align:center;">Add fields to the wells on the right.</div>';
+    // Say which field is missing, with a button to add it.
+    if (typeof rbaEmptyVisualHtml === 'function') { holder.innerHTML = rbaEmptyVisualHtml(v); rbaWireEmptyVisual(holder, v); }
+    else holder.innerHTML = '<div class="no-saved" style="padding:16px;text-align:center;">Add fields to the wells on the right.</div>';
     return;
   }
   applyValueAliases(v, chartData);
