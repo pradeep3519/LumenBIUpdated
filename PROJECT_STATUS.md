@@ -70,6 +70,13 @@ from "Next action".
     full-screen viewer. Develop only for people who can author.
   - Fixed on the way: Refresh said "Data refreshed" even when the load
     failed.
+  - Interactivity (owner's picks): visual header toolbar (Focus, Show data,
+    Sort, Export); click a chart to cross-filter the page, drill down one
+    level at a time; drag feedback, drop on empty canvas, starter
+    suggestions, suggested chart types, empty visuals that say what they
+    need. The "Cross filter other visuals" setting existed but did nothing
+    until now, and dropping a field on empty canvas did nothing despite the
+    page saying to.
 
 ## Files changed
 
@@ -86,7 +93,7 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 | Command | Result |
 |---|---|
 | `npm test` | Pass. 15 suites (governance now 45 checks, including report activity) |
-| `npm run e2e` against `npm run start:sample` | Pass. 21 suites, two runs in a row (2026-12-22) |
+| `npm run e2e` against `npm run start:sample` | Pass. 24 suites, two runs in a row (2026-12-22) |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -123,10 +130,7 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. Interactivity (owner's picks, 2026-12-22): chart interactions (tooltips,
-   click to cross-filter, drill down), building visuals (drag feedback,
-   suggestions, empty states), visual header actions (focus mode, show
-   data, export, sort). One commit each.
+1. Owner review of the Overview and the interactivity work.
 2. U18: restoring the last view on start-up reloads data that is already
    loaded (`docs/AUDIT.md` section 6a).
 3. A benchmark script for the owner to run against their SQL Server

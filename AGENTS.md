@@ -153,6 +153,15 @@ gets implemented. It applies to every phase after Phase 0.
   `v.font`). Only add a face that `public/css/fonts.css` serves.
 - **Field pickers use `openFieldPicker(anchor, opts)`** (report-canvas-ui.js),
   and any popup should place itself with `positionPopup()`.
+- **Visual header actions, chart clicks and building help (2026-12-22)**
+  live in `report-visual-actions.js` (toolbar, Focus, Show data, Sort,
+  cross-filter, drill) and `report-build-assist.js` (drag feedback, drop on
+  empty canvas, starter ideas, suggested types, empty visuals). A chart is
+  clickable when its config carries `_interact` (bkcharts `bkClickable`);
+  cross-filter and drill both go through `vaInteractionPairs()`, read by
+  `applyReportScopedFilters` and `mergedFiltersFor`, so the browser and SQL
+  engines agree. Sort, drill and cross-filter in view mode never touch the
+  report. `computeTileChartData` also returns `labelKeys`.
 - **Browser tests switch tables with `selectTableAndWait(page, key)`**
   (`scripts/e2e-table.js`). Waiting for `rawData.length > 0` after a switch
   passes on the previous table's rows and builds visuals from the wrong
