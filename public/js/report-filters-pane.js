@@ -170,6 +170,7 @@ function renderFiltersPane() {
 
     host.appendChild(section);
   });
+  if (typeof lmUpdateRailFilterCount === 'function') lmUpdateRailFilterCount();
 }
 
 function fltCardEl(scope, state, field) {
@@ -448,6 +449,7 @@ function fltClearAllFilters() {
 let fltRefreshTimer = null;
 
 function fltRefreshData() {
+  if (typeof lmUpdateRailFilterCount === 'function') lmUpdateRailFilterCount();
   if (typeof renderReportFilterBar === 'function' && document.getElementById('rfilterChips')) renderReportFilterBar();
   if (typeof renderPageFilterChips === 'function') renderPageFilterChips();
   if (typeof computeAllVisibleVisuals === 'function') computeAllVisibleVisuals();

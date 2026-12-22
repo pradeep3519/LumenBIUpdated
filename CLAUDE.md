@@ -127,6 +127,14 @@ gets implemented. It applies to every phase after Phase 0.
   1280px** through `watchPropertiesDrawer(hostId, onClose)` in `shell.js`.
   Mark "nothing worth showing" with an element of class `mdl-editor-idle`
   inside the panel; anything else slides the drawer in. Model and Data use it.
+- **The Report rail is one 300px column (S1).** Visualizations and Filters
+  are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
+  (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of
+  the tabs: fields are dragged into the wells, the Filters pane and the
+  canvas. To bring a pane forward from anywhere, call `lmRevealPane(paneId)`.
+  Anything that changes which filters are active must end up calling
+  `renderFiltersPane()` or `fltRefreshData()`, which refresh the count on
+  the Filters tab.
 - **Browser tests switch tables with `selectTableAndWait(page, key)`**
   (`scripts/e2e-table.js`). Waiting for `rawData.length > 0` after a switch
   passes on the previous table's rows and builds visuals from the wrong

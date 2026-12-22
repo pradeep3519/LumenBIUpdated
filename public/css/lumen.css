@@ -491,44 +491,116 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
 
 .pbi-rail {
   display: flex;
+  flex-direction: column;
   flex-shrink: 0;
-  background: var(--bg, var(--surface));
+  width: 300px;
+  background: var(--surface);
   border-left: 1px solid var(--border);
   min-height: 0;
+  /* Height of the Fields section; set from the divider and remembered. */
+  --rail-fields-h: 42%;
 }
+
+/* Tabs: Visualizations | Filters, plus the collapse button. */
+.pbi-rail-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 6px 0 4px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.pbi-rail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 9px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pbi-rail-tab:hover { color: var(--text); }
+.pbi-rail-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.pbi-rail-tab.drag-over { color: var(--accent); }
+.pbi-rail-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pbi-rail-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm, 2px);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+.pbi-rail-collapse { margin-left: auto; align-self: center; }
+.pbi-rail-collapse svg, .pbi-rail-strip svg { width: 14px; height: 14px; }
 
 .pbi-pane {
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--surface);
-  border-left: 1px solid var(--border);
   overflow: hidden;
 }
-.pbi-pane:first-child { border-left: none; }
 
-.pbi-pane-filters { width: 208px; }
-.pbi-pane-viz     { width: 252px; }
-.pbi-pane-fields  { width: 196px; }
+/* The top section: whichever of Visualizations / Filters is the active tab. */
+.pbi-pane-filters, .pbi-pane-viz { flex: 1 1 auto; min-height: 160px; }
+.pbi-rail:not([data-tab="paneFilters"]) .pbi-pane-filters,
+.pbi-rail[data-tab="paneFilters"] .pbi-pane-viz { display: none; }
 
-/* Collapsed: the pane becomes a 30px strip with its name written sideways,
-   exactly the affordance the reference uses for the same three panes. */
-.pbi-pane.collapsed { width: 30px; }
-.pbi-pane.collapsed > .pbi-pane-head,
-.pbi-pane.collapsed > .pbi-pane-body { display: none; }
-.pbi-pane-rail { display: none; }
-.pbi-pane.collapsed > .pbi-pane-rail {
+/* Divider between the top section and Fields. */
+.pbi-rail-split {
+  flex: 0 0 auto;
+  height: 6px;
+  margin: -2px 0;
+  position: relative;
+  z-index: 1;
+  cursor: row-resize;
+  background: transparent;
+}
+.pbi-rail-split::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 2px;
+  height: 1px;
+  background: var(--border);
+}
+.pbi-rail-split:hover::after, .pbi-rail-split.dragging::after,
+.pbi-rail-split:focus-visible::after { height: 2px; top: 2px; background: var(--accent); }
+.pbi-rail-split:focus-visible { outline: none; }
+
+.pbi-pane-fields { flex: 0 0 var(--rail-fields-h); min-height: 120px; }
+
+/* Collapsed: the whole rail becomes a 30px strip, names written sideways. */
+.pbi-rail-strip { display: none; }
+body:not(.drawer-mode) .pbi-rail.collapsed { width: 30px; }
+/* body:not(.drawer-mode): in the drawer (below 1280px) the rail opens and
+   closes as a whole, so a saved collapse is ignored there. */
+body:not(.drawer-mode) .pbi-rail.collapsed > :not(.pbi-rail-strip) { display: none; }
+body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip {
   display: flex;
   flex: 1;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 12px;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 0;
+  background: transparent;
+  border: none;
+  font: inherit;
   cursor: pointer;
   color: var(--muted);
-  transition: color .15s, background .15s;
 }
-.pbi-pane.collapsed > .pbi-pane-rail:hover { color: var(--accent); background: var(--surface2); }
-.pbi-pane-rail span {
+body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip:hover { color: var(--accent); background: var(--surface2); }
+.pbi-rail-strip span {
   writing-mode: vertical-rl;
   font-size: 11px;
   font-weight: 600;
@@ -840,11 +912,6 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
 .rpt-preview-mode .pbi-rail { display: none; }
 .rpt-preview-mode .rpt-pagebar-add { display: none; }
 
-@media (max-width: 1200px) {
-  .pbi-pane-filters { width: 178px; }
-  .pbi-pane-viz     { width: 226px; }
-  .pbi-pane-fields  { width: 168px; }
-}
 /* Below drawer width the rail is not deleted — it becomes the off-canvas
    drawer wired up in shell.js, opened from the toggle button that appears
    beside the canvas. Hiding it outright would leave no way to author a

@@ -394,63 +394,185 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 350);
 });
 
-// ── Right-rail pane collapse ───────────────────────────────────────────────
-// Each of Filters / Visualizations / Fields folds to a vertical title strip.
-// The choice is remembered, because someone who works with the Fields pane
-// shut wants it shut tomorrow too.
-const LM_RAIL_KEY = 'lmRailCollapsed';
+// ── Report right rail ─────────────────────────────────────────────────────
+// One 300px column (S1, docs/AUDIT.md): Visualizations and Filters as tabs at
+// the top, Fields always visible below a draggable divider. The active tab,
+// the divider position and whether the rail is collapsed are remembered,
+// because someone who works with the rail shut wants it shut tomorrow too.
+// (The key changed with the layout; the old per-pane key is simply ignored.)
+const LM_RAIL_KEY = 'lmRail';
+const LM_RAIL_TABS = ['paneViz', 'paneFilters'];
+const LM_RAIL_FIELDS_MIN = 120;   // px, matches .pbi-pane-fields min-height
+const LM_RAIL_TOP_MIN = 160;      // px, matches the top pane's min-height
 
 function lmRailState() {
-  try { return JSON.parse(localStorage.getItem(LM_RAIL_KEY) || '{}'); }
+  try { return JSON.parse(localStorage.getItem(LM_RAIL_KEY) || '{}') || {}; }
   catch (e) { return {}; }
 }
 
-function lmSaveRailState(state) {
+function lmSaveRailState(patch) {
+  const state = Object.assign(lmRailState(), patch);
   try { localStorage.setItem(LM_RAIL_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ }
 }
 
-function lmSetPaneCollapsed(paneId, collapsed) {
-  const pane = document.getElementById(paneId);
-  if (!pane) return;
-  pane.classList.toggle('collapsed', collapsed);
-  const state = lmRailState();
-  state[paneId] = collapsed;
-  lmSaveRailState(state);
+function lmRailEl() { return document.getElementById('pbiRail'); }
+
+function lmSetRailTab(paneId, opts) {
+  const rail = lmRailEl();
+  if (!rail || !LM_RAIL_TABS.includes(paneId)) return;
+  rail.dataset.tab = paneId;
+  rail.querySelectorAll('.pbi-rail-tab').forEach(t => {
+    const on = t.dataset.railTab === paneId;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.tabIndex = on ? 0 : -1;
+  });
+  if (!opts || opts.remember !== false) lmSaveRailState({ tab: paneId });
 }
 
-// Used by the ribbon's Data group: if the pane is folded, unfold it; either
-// way put the cursor where the user was heading.
+function lmSetRailCollapsed(collapsed) {
+  const rail = lmRailEl();
+  if (!rail) return;
+  rail.classList.toggle('collapsed', !!collapsed);
+  lmSaveRailState({ collapsed: !!collapsed });
+  // The canvas width changes; canvas-zoom's ResizeObserver refits it.
+}
+
+// Kept under its old name: the ribbon's View group calls it for all three
+// panes. Unfold the rail, bring the pane to the front, put the cursor in its
+// search box.
 function lmRevealPane(paneId) {
-  lmSetPaneCollapsed(paneId, false);
+  lmSetRailCollapsed(false);
+  if (LM_RAIL_TABS.includes(paneId)) lmSetRailTab(paneId);
   const pane = document.getElementById(paneId);
   if (!pane) return;
   pane.style.outline = '2px solid var(--accent)';
-  setTimeout(() => { pane.style.outline = ''; }, 700);
+  pane.style.outlineOffset = '-2px';
+  setTimeout(() => { pane.style.outline = ''; pane.style.outlineOffset = ''; }, 700);
   const input = pane.querySelector('input[type="text"]');
   if (input) input.focus();
 }
 
-function wireRailCollapse() {
+// Fields height in px, clamped so neither section drops below its minimum.
+function lmSetRailFieldsHeight(px, opts) {
+  const rail = lmRailEl();
+  if (!rail) return;
+  const tabs = rail.querySelector('.pbi-rail-tabs');
+  const room = rail.clientHeight - (tabs ? tabs.offsetHeight : 0) - LM_RAIL_TOP_MIN;
+  const h = Math.max(LM_RAIL_FIELDS_MIN, Math.min(px, room));
+  rail.style.setProperty('--rail-fields-h', h + 'px');
+  if (!opts || opts.remember !== false) lmSaveRailState({ fieldsH: h });
+}
+
+// How many filters are actually doing something, across the visual, page
+// and report scopes. Shown on the Filters tab so they stay in view while the
+// Visualizations tab is in front.
+function lmUpdateRailFilterCount() {
+  const badge = document.getElementById('railFilterCount');
+  if (!badge || typeof fltScopeState !== 'function' || typeof fltIsActive !== 'function') return;
+  let n = 0;
+  (typeof FLT_SCOPES !== 'undefined' ? FLT_SCOPES : []).forEach(scope => {
+    const st = fltScopeState(scope.key);
+    if (!st) return;
+    const fields = new Set([...Object.keys(st.values || {}), ...Object.keys(st.meta || {})]);
+    fields.forEach(f => { if (fltIsActive(st.values, st.meta, f)) n++; });
+  });
+  badge.textContent = n ? String(n) : '';
+  badge.hidden = !n;
+  const tab = badge.closest('.pbi-rail-tab');
+  if (tab) tab.title = n ? `${n} active filter${n === 1 ? '' : 's'}` : 'No active filters';
+}
+
+function wireRail() {
+  const rail = lmRailEl();
+  if (!rail || rail.dataset.wired) return;
+  rail.dataset.wired = '1';
   const state = lmRailState();
-  document.querySelectorAll('.pbi-collapse-btn').forEach(btn => {
-    const paneId = btn.dataset.pane;
-    if (state[paneId]) lmSetPaneCollapsed(paneId, true);
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      lmSetPaneCollapsed(paneId, true);
+
+  const collapseBtn = document.getElementById('railCollapseBtn');
+  const expandBtn = document.getElementById('railExpandBtn');
+  if (typeof icon === 'function') {
+    if (collapseBtn) collapseBtn.innerHTML = icon('chevrons-right');
+    if (expandBtn) expandBtn.insertAdjacentHTML('afterbegin', icon('chevrons-left'));
+  }
+  if (collapseBtn) collapseBtn.addEventListener('click', () => lmSetRailCollapsed(true));
+  if (expandBtn) expandBtn.addEventListener('click', () => lmSetRailCollapsed(false));
+
+  const tabs = [...rail.querySelectorAll('.pbi-rail-tab')];
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => lmSetRailTab(t.dataset.railTab));
+    // Arrow keys move between tabs, as a tablist should.
+    t.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      lmSetRailTab(next.dataset.railTab);
+      next.focus();
     });
+    // Dragging a field over a tab opens it, so a field can still be dropped
+    // on the Filters pane while Visualizations is in front.
+    let openTimer = null;
+    t.addEventListener('dragenter', e => {
+      e.preventDefault();
+      t.classList.add('drag-over');
+      clearTimeout(openTimer);
+      openTimer = setTimeout(() => lmSetRailTab(t.dataset.railTab), 350);
+    });
+    t.addEventListener('dragover', e => e.preventDefault());
+    t.addEventListener('dragleave', () => { t.classList.remove('drag-over'); clearTimeout(openTimer); });
+    t.addEventListener('drop', e => { e.preventDefault(); t.classList.remove('drag-over'); clearTimeout(openTimer); lmSetRailTab(t.dataset.railTab); });
   });
-  document.querySelectorAll('.pbi-pane-rail').forEach(rail => {
-    const pane = rail.closest('.pbi-pane');
-    if (pane) rail.addEventListener('click', () => lmSetPaneCollapsed(pane.id, false));
-  });
+
+  lmSetRailTab(LM_RAIL_TABS.includes(state.tab) ? state.tab : 'paneViz', { remember: false });
+  if (state.collapsed) rail.classList.add('collapsed');
+
+  // Divider: drag with the mouse, or focus it and use the arrow keys.
+  const split = document.getElementById('railSplit');
+  if (split) {
+    split.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      split.setPointerCapture(e.pointerId);
+      split.classList.add('dragging');
+      const bottom = rail.getBoundingClientRect().bottom;
+      const move = ev => lmSetRailFieldsHeight(bottom - ev.clientY, { remember: false });
+      const up = ev => {
+        split.classList.remove('dragging');
+        split.removeEventListener('pointermove', move);
+        split.removeEventListener('pointerup', up);
+        split.removeEventListener('pointercancel', up);
+        lmSetRailFieldsHeight(bottom - ev.clientY);
+      };
+      split.addEventListener('pointermove', move);
+      split.addEventListener('pointerup', up);
+      split.addEventListener('pointercancel', up);
+    });
+    split.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const fields = document.getElementById('paneFields');
+      lmSetRailFieldsHeight(fields.offsetHeight + (e.key === 'ArrowUp' ? 24 : -24));
+    });
+    // A remembered height is re-applied once the rail has a real height
+    // (it is 0 while the Report view is hidden), and re-clamped on resize.
+    if (state.fieldsH && typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => {
+        if (!rail.clientHeight) return;
+        const saved = lmRailState().fieldsH;
+        if (saved) lmSetRailFieldsHeight(saved, { remember: false });
+      });
+      ro.observe(rail);
+    }
+  }
+
+  lmUpdateRailFilterCount();
 }
 
 // lumen-shell.js loads after viz-pane.js, so viz-pane's report wiring cannot
-// see wireRailCollapse when it runs. Self-wiring here keeps the ordering
-// question out of it entirely.
+// see wireRail when it runs. Self-wiring here keeps the ordering question
+// out of it entirely.
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', wireRailCollapse);
+  document.addEventListener('DOMContentLoaded', wireRail);
 } else {
-  wireRailCollapse();
+  wireRail();
 }

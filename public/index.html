@@ -1040,19 +1040,9 @@ header {
   .drawer-mode .pbi-rail.open {
     box-shadow: -8px 0 24px var(--overlay);
   }
-  /* Three 200px panes cannot sit side by side in a 320px drawer, so they
-     stack and the drawer scrolls — every pane still reachable, none of them
-     squeezed to unreadable. */
-  .drawer-mode .pbi-rail {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .drawer-mode .pbi-rail .pbi-pane {
-    width: auto !important;
-    border-left: none;
-    border-bottom: 1px solid var(--border);
-  }
-  .drawer-mode .pbi-rail .pbi-pane-body { max-height: 46vh; }
+  /* The rail is already one column with tabs, so in the drawer it keeps the
+     same layout; only collapsing makes no sense there (the drawer closes). */
+  .drawer-mode .pbi-rail-collapse { display: none; }
   .drawer-backdrop {
     display: none; position: fixed; inset: 48px 0 0 0; background: var(--overlay); z-index: 55;
   }
@@ -1712,11 +1702,22 @@ body.ws-readonly .rpt-resize-handle{display:none;}
   </main>
 
   <!-- ══ Right rail ═════════════════════════════════════════════════════
-       Three independent, independently collapsible panes — Filters,
-       Visualizations, Fields — instead of one tabbed properties panel. The
-       point of the split is that all three are live at once: you can see
-       which filters are on while you drag a field into a well. -->
+       One 300px column (S1 in docs/AUDIT.md). Three side-by-side panes took
+       657px and left the canvas 54% of a 1440px screen. Visualizations and
+       Filters now share the top as tabs; Fields stays visible below a
+       draggable divider, because fields are dragged into the wells, the
+       Filters pane and the canvas, and a hidden source would break that.
+       The Filters tab carries a count of active filters, so they are not
+       out of mind while you build, and dragging a field over it opens it.
+       Wired in lumen-shell.js (wireRail). -->
   <div class="pbi-rail" id="pbiRail">
+
+    <div class="pbi-rail-tabs" role="tablist" aria-label="Report panes">
+      <button type="button" role="tab" class="pbi-rail-tab active" data-rail-tab="paneViz" aria-selected="true" aria-controls="paneViz">Visualizations</button>
+      <button type="button" role="tab" class="pbi-rail-tab" data-rail-tab="paneFilters" aria-selected="false" aria-controls="paneFilters">Filters<span class="pbi-rail-count" id="railFilterCount" hidden></span></button>
+      <button type="button" class="pbi-icon-btn pbi-rail-collapse" id="railCollapseBtn" title="Collapse pane" aria-label="Collapse pane"></button>
+    </div>
+    <button type="button" class="pbi-rail-strip" id="railExpandBtn" title="Expand pane" aria-label="Expand pane"><span>Visualizations · Filters · Fields</span></button>
 
     <section class="pbi-pane pbi-pane-filters" id="paneFilters">
       <div class="pbi-pane-head">
@@ -1726,23 +1727,15 @@ body.ws-readonly .rpt-resize-handle{display:none;}
         </span>
         <span class="pbi-pane-actions">
           <button class="pbi-icon-btn" id="fltClearAllBtn" title="Clear every filter">⌫</button>
-          <button class="pbi-icon-btn pbi-collapse-btn" data-pane="paneFilters" title="Collapse pane">»</button>
         </span>
       </div>
       <div class="pbi-pane-body">
         <input class="pbi-search" id="fltSearch" type="text" placeholder="Search"/>
         <div id="fltScopes"></div>
       </div>
-      <div class="pbi-pane-rail" title="Expand Filters"><span>Filters</span></div>
     </section>
 
     <section class="pbi-pane pbi-pane-viz" id="paneViz">
-      <div class="pbi-pane-head">
-        <span class="pbi-pane-title">Visualizations</span>
-        <span class="pbi-pane-actions">
-          <button class="pbi-icon-btn pbi-collapse-btn" data-pane="paneViz" title="Collapse pane">»</button>
-        </span>
-      </div>
       <div class="pbi-pane-body">
         <div class="pbi-subhead" id="rptVizModeLabel">Build visual</div>
         <div class="pbi-vizmode" id="rptVizMode">
@@ -1763,21 +1756,18 @@ body.ws-readonly .rpt-resize-handle{display:none;}
         <div class="pbi-gallery-name" id="rptVizGalleryName"></div>
         <div id="rptPropsBody"></div>
       </div>
-      <div class="pbi-pane-rail" title="Expand Visualizations"><span>Visualizations</span></div>
     </section>
+
+    <div class="pbi-rail-split" id="railSplit" role="separator" aria-orientation="horizontal" aria-label="Resize Fields" tabindex="0" title="Drag to resize"></div>
 
     <section class="pbi-pane pbi-pane-fields" id="paneFields">
       <div class="pbi-pane-head">
         <span class="pbi-pane-title">Fields</span>
-        <span class="pbi-pane-actions">
-          <button class="pbi-icon-btn pbi-collapse-btn" data-pane="paneFields" title="Collapse pane">»</button>
-        </span>
       </div>
       <div class="pbi-pane-body">
         <input class="pbi-search" id="rptFieldSearch" type="text" placeholder="Search"/>
         <div class="rpt-fields-tree" id="rptFieldsTree"></div>
       </div>
-      <div class="pbi-pane-rail" title="Expand Fields"><span>Fields</span></div>
     </section>
 
   </div>

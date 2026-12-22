@@ -52,24 +52,27 @@ const check = (label, cond, detail) => {
   await page.waitForTimeout(1200);
   consoleErrors.length = 0;   // discard the failed SQL probes from start-up
 
-  console.log('\nRight rail: three panes\n');
+  // One column since S1 (docs/AUDIT.md): Visualizations and Filters as tabs,
+  // Fields always visible below. e2e-report-rail-layout.js covers the tabs,
+  // divider, filter count and canvas share in detail.
+  console.log('\nRight rail: one column\n');
   const rail = await page.evaluate(() => {
     const t = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect() : null; };
-    const names = [...document.querySelectorAll('.pbi-pane-title')].map(e => e.textContent.trim());
     return {
-      names,
-      filters: t('paneFilters'), viz: t('paneViz'), fields: t('paneFields'),
+      tabs: [...document.querySelectorAll('.pbi-rail-tab')].map(e => e.childNodes[0].textContent.trim()),
+      viz: t('paneViz'), fields: t('paneFields'),
       railBox: t('pbiRail'),
       canvas: t('reportCanvas'),
       oldPane: !!document.getElementById('vizPane'),
       oldTabs: !!document.querySelector('.rpt-props-tabs'),
     };
   });
-  check('the rail has exactly the three reference panes',
-    JSON.stringify(rail.names) === JSON.stringify(['Filters', 'Visualizations', 'Fields']), JSON.stringify(rail.names));
-  check('the three panes sit side by side, left to right',
-    rail.filters.x < rail.viz.x && rail.viz.x < rail.fields.x,
-    `${rail.filters.x} ${rail.viz.x} ${rail.fields.x}`);
+  check('the rail has Visualizations and Filters tabs',
+    JSON.stringify(rail.tabs) === JSON.stringify(['Visualizations', 'Filters']), JSON.stringify(rail.tabs));
+  check('Fields sits below the active pane, in the same column',
+    rail.viz.height > 0 && rail.fields.height > 0 && rail.fields.y >= rail.viz.y + rail.viz.height - 2 && Math.abs(rail.fields.x - rail.viz.x) < 2,
+    JSON.stringify({ viz: rail.viz, fields: rail.fields }));
+  check('the rail is 300px wide', Math.round(rail.railBox.width) === 300, rail.railBox.width);
   check('the old single tabbed properties pane is gone', !rail.oldPane && !rail.oldTabs);
   check('the rail is on the right of the canvas', rail.railBox.x > rail.canvas.x);
 
@@ -338,19 +341,19 @@ const check = (label, cond, detail) => {
   // Clean up so later checks see an unfiltered report.
   await page.evaluate(async () => { fltClearAllFilters(); await new Promise(r => setTimeout(r, 400)); });
 
-  console.log('\nPane collapse\n');
-  await page.click('#paneFields .pbi-collapse-btn');
+  console.log('\nRail collapse\n');
+  await page.click('#railCollapseBtn');
   await page.waitForTimeout(400);
   const collapsed = await page.evaluate(() => {
-    const p = document.getElementById('paneFields');
-    return { w: p.getBoundingClientRect().width, cls: p.className, railVisible: getComputedStyle(p.querySelector('.pbi-pane-rail')).display };
+    const r = document.getElementById('pbiRail');
+    return { w: r.getBoundingClientRect().width, cls: r.className, strip: getComputedStyle(document.getElementById('railExpandBtn')).display };
   });
-  check('a collapsed pane shrinks to a strip', collapsed.w < 40 && /collapsed/.test(collapsed.cls), JSON.stringify(collapsed));
-  check('the collapsed strip is visible so it can be reopened', collapsed.railVisible !== 'none');
-  await page.click('#paneFields .pbi-pane-rail');
+  check('a collapsed rail shrinks to a strip', collapsed.w < 40 && /collapsed/.test(collapsed.cls), JSON.stringify(collapsed));
+  check('the collapsed strip is visible so it can be reopened', collapsed.strip !== 'none');
+  await page.click('#railExpandBtn');
   await page.waitForTimeout(400);
-  const reopened = await page.evaluate(() => document.getElementById('paneFields').getBoundingClientRect().width);
-  check('clicking the strip reopens the pane', reopened > 100, 'w=' + reopened);
+  const reopened = await page.evaluate(() => document.getElementById('pbiRail').getBoundingClientRect().width);
+  check('clicking the strip reopens the rail', reopened > 250, 'w=' + reopened);
 
   console.log('\nPage tabs\n');
   const pagebar = await page.evaluate(() => {

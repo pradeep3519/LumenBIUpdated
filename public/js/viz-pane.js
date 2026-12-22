@@ -899,7 +899,7 @@ function buildFmtControl(c, ctx) {
 
   if (typeof wireVizModeTabs === 'function') wireVizModeTabs();
   if (typeof wireFiltersPane === 'function') wireFiltersPane();
-  if (typeof wireRailCollapse === 'function') wireRailCollapse();
+  if (typeof wireRail === 'function') wireRail();
 
   const prev = document.getElementById('rptPagePrev');
   const next = document.getElementById('rptPageNext');

@@ -325,7 +325,7 @@ both produce files (26 KB .xlsx, 196 KB .pdf for a four-visual page).
 
 | # | Finding | Status |
 |---|---|---|
-| S1 | Even in Studio the three panes take 657px, so the canvas is 54% of a 1440px screen and visuals at 100% zoom are cut off behind the panes | Open |
+| S1 | Even in Studio the three panes took 657px, so the canvas was 54% of a 1440px screen and visuals at 100% zoom were cut off behind the panes | **Fixed** (owner chose one 300px column: Visualizations and Filters as tabs, Fields always visible below a divider, active-filter count on the Filters tab; Studio canvas is now 79%; `e2e-report-rail-layout.js`) |
 | S2 | Selecting a visual rebuilt the whole canvas: one click re-rendered, re-aggregated and re-animated every visual on the page | **Fixed** (selection updates the frames in place; `e2e-report-selection.js`) |
 | S3 | A card's value overflowed the card (91,09,67,51,673 ran into the right edge) instead of fitting | **Fixed** (the value shrinks to fit, down to 14px, then switches to a compact form such as 91.1B; the exact figure stays in the tooltip; `e2e-report-card-fit.js`) |
 | S4 | Bookmarks were kept only in a page variable (lost on reload, never saved with the report), could not be removed, and never actually captured filters: they copied filter state through JSON, which turns each Set of values into {}, so applying a bookmark made with a filter threw | **Fixed** (saved with the report, removable from the menu, filters stored as arrays; `e2e-report-bookmarks.js`) |
