@@ -76,7 +76,11 @@ from "Next action".
     suggestions, suggested chart types, empty visuals that say what they
     need. The "Cross filter other visuals" setting existed but did nothing
     until now, and dropping a field on empty canvas did nothing despite the
-    page saying to.
+    page saying to. Report table rows cross-filter too (they used to set
+    the Dashboard's filter instead).
+  - U18 fixed: Data no longer downloads the table start-up just loaded.
+  - `npm run benchmark` for the owner's SQL Server (download vs pushdown at
+    100k / 1M / 10M rows), tested here against a stubbed connection only.
 
 ## Files changed
 
@@ -92,8 +96,8 @@ Commit 2: `config/env.js`, `middleware/auth.js`, `server.js`,
 
 | Command | Result |
 |---|---|
-| `npm test` | Pass. 15 suites (governance now 45 checks, including report activity) |
-| `npm run e2e` against `npm run start:sample` | Pass. 24 suites, two runs in a row (2026-12-22) |
+| `npm test` | Pass. 16 suites (governance 45 checks including report activity; benchmark script 16 checks against a stub) |
+| `npm run e2e` against `npm run start:sample` | Pass. 25 suites, two runs in a row (2026-12-22) |
 | `node --check` on every changed `.js` file | Pass |
 
 Not run: anything needing a live SQL Server (per-user connection logic is
@@ -130,9 +134,8 @@ Setup for the test run is in `docs/AUDIT.md` section 7.
 
 ## Next action
 
-1. Owner review of the Overview and the interactivity work.
-2. U18: restoring the last view on start-up reloads data that is already
-   loaded (`docs/AUDIT.md` section 6a).
-3. A benchmark script for the owner to run against their SQL Server
-   (100k / 1M / 10M rows).
-4. F22 (Power BI connector) waits on the owner.
+1. Owner: run `npm run benchmark` against the SQL Server (see
+   `docs/AUDIT.md` section 6c) and share `benchmark-results.md`. That decides
+   whether `MAX_RAW_ROWS` and the pushdown rules need changing.
+2. Owner review of the Overview and the interactivity work.
+3. F22 (Power BI connector) waits on the owner.

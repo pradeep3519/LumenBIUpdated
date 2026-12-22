@@ -9,7 +9,7 @@
     "diagnose": "node diagnose.js",
     "testdb": "node test-db.js",
     "adduser": "node scripts/add-user.js",
-    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts && npm run test:sql-routes && npm run test:login-throttle && npm run test:proxy && npm run test:uploads && npm run test:encoding",
+    "test": "npm run test:aggregate && npm run test:matrix && npm run test:permissions && npm run test:governance && npm run test:auth && npm run test:dax && npm run test:sample-tables && npm run test:schema && npm run test:model-autodetect && npm run test:charts && npm run test:sql-routes && npm run test:login-throttle && npm run test:proxy && npm run test:uploads && npm run test:encoding && node scripts/test-benchmark-sql.js",
     "test:matrix": "node scripts/test-matrix-visual.js",
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
@@ -51,7 +51,8 @@
     "e2e:report-visual-actions": "node scripts/e2e-report-visual-actions.js",
     "e2e:report-interactions": "node scripts/e2e-report-interactions.js",
     "e2e:report-build-assist": "node scripts/e2e-report-build-assist.js",
-    "e2e:data-reuse": "node scripts/e2e-data-reuse.js"
+    "e2e:data-reuse": "node scripts/e2e-data-reuse.js",
+    "benchmark": "node scripts/benchmark-sql.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

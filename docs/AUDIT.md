@@ -331,6 +331,30 @@ both produce files (26 KB .xlsx, 196 KB .pdf for a four-visual page).
 | S4 | Bookmarks were kept only in a page variable (lost on reload, never saved with the report), could not be removed, and never actually captured filters: they copied filter state through JSON, which turns each Set of values into {}, so applying a bookmark made with a filter threw | **Fixed** (saved with the report, removable from the menu, filters stored as arrays; `e2e-report-bookmarks.js`) |
 | S5 | The Map placeholder showed developer wording ("renderer not built yet in this phase") | **Fixed** (says maps need geographic boundary data and to pick another type; `e2e-report-card-fit.js`) |
 
+## 6c. Measuring against your SQL Server
+
+`npm run benchmark` (scripts/benchmark-sql.js) times the two ways the app
+reads SQL data, on the machine that runs it, using the same `.env`:
+
+```
+npm run benchmark -- --create --yes     # dbo.LumenBench, 10M rows (~1.3 GB), and 100k/1M/10M views
+npm run benchmark                       # writes benchmark-results.md
+npm run benchmark -- --drop --yes       # removes dbo.LumenBench and its views only
+npm run benchmark -- --table dbo.YourTable --group Region --measure Sales   # read-only
+```
+
+- **Download**: what the in-browser engine needs. The app caps a download
+  at `MAX_RAW_ROWS` (50,000 by default), so on a large table the browser
+  engine sees only the first 50,000 rows and the SQL pushdown is what keeps
+  numbers right. The benchmark reports both the capped download and what an
+  uncapped one would cost (up to `--download-max`, default 1M).
+- **Pushdown**: the server-side GROUP BY, built by the app's own
+  `services/aggregateQuery.js`, for three typical visuals.
+
+Not yet run against a real SQL Server: there is none in the development
+environment. `scripts/test-benchmark-sql.js` checks the script against a
+stubbed connection (safety rails, query shapes, caps, output).
+
 ## 7. How to run the full test suite
 
 ```

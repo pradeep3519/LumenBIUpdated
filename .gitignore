@@ -14,3 +14,6 @@ data/sessions/
 data/*.lock
 data/*.tmp
 data/reports.json.lock
+
+# Output of npm run benchmark; names your SQL Server.
+benchmark-results.md
