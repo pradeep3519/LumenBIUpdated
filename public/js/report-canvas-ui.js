@@ -279,6 +279,7 @@ function renderReportCanvas() {
   if (typeof vaExitFocus === 'function' && vaFocusedId) vaExitFocus();
   canvas.innerHTML = '';
   const page = currentPage();
+  if (typeof vaRenderCrossChip === 'function') vaRenderCrossChip();   // also on an empty page
   if (!page) return;
 
   if (!page.visuals.length) {
@@ -308,6 +309,7 @@ function renderReportCanvas() {
   }
 
   applyReportFonts();   // before computing, so card values fit with the right letter widths
+  if (typeof vaRenderCrumbs === 'function') page.visuals.forEach(x => vaRenderCrumbs(x));
   computeAllVisibleVisuals();
 }
 
@@ -733,6 +735,8 @@ function renderOneVisual(v) {
   }
 
   if (v.type === 'slicer') { renderSlicerVisual(holder, v); return; }
+  // In drill mode a chart draws one level of its categories at a time.
+  const view = typeof vaDrillView === 'function' ? vaDrillView(v) : v;
 
   // ── Server-side aggregation, when it can't change the answer ──────────
   // The volume spike measured this same render path shipping 254 MB to the
@@ -762,7 +766,7 @@ function renderOneVisual(v) {
 
   const agg = pushdownSafe ? serverAggregateSync({
     table: v.tableKey || currentTable,
-    rowKeys: v.rows, colKeys: v.cols, measures: v.values,
+    rowKeys: view.rows, colKeys: v.cols, measures: v.values,
     filters: mergedFiltersFor(v),
   }, () => renderOneVisual(v)) : { status: 'skip' };
 
@@ -785,7 +789,7 @@ function renderOneVisual(v) {
     // travel separately or it would be lost on exactly the large tables where
     // the pushdown is worth having.
     renderVisualFromRows(holder, {
-      ...v, values: agg.fields, preFiltered: true, _aliases: valueAliasMap(v),
+      ...view, values: agg.fields, preFiltered: true, _aliases: valueAliasMap(v),
     }, agg.rows);
     return;
   }
@@ -805,7 +809,7 @@ function renderOneVisual(v) {
   let filteredRows = source.rows;
   filteredRows = applyReportScopedFilters(filteredRows, v);
 
-  renderVisualFromRows(holder, v, filteredRows);
+  renderVisualFromRows(holder, view, filteredRows);
 }
 
 // Everything from "we have the rows" onwards, shared by both engines so a
@@ -856,9 +860,12 @@ function renderVisualFromRows(holder, v, filteredRows) {
        the ring and its whole legend, and the trend line ran off the bottom
        of its panel. The tile is the height the person asked for. */
     const fit = reportChartFitHeight(holder);
+    // _interact makes bars, points and slices clickable (cross-filter,
+    // drill); a copy, so it is never saved into the visual's settings.
+    const interact = typeof vaInteract === 'function' ? vaInteract(v, chartData) : null;
     const draw = h => renderThemedChart(cv, v.type, chartData.labels, chartData.datasets,
       () => reportChartInstances[v.id], inst => { reportChartInstances[v.id] = inst; },
-      h ? { ...v.viz, style: { ...(v.viz.style || {}), height: h } } : v.viz);
+      { ...v.viz, ...(h ? { style: { ...(v.viz.style || {}), height: h } } : {}), ...(interact ? { _interact: interact } : {}) });
     draw(fit);
     // A legend under the plot takes room the first pass could not know about.
     if (fit) {
@@ -991,6 +998,8 @@ function applyReportScopedFilters(rows, v) {
   if (reportSlicerSelection.field && reportSlicerSelection.values.size) {
     out = out.filter(r => reportSlicerSelection.values.has(String(r[reportSlicerSelection.field])));
   }
+  // Cross-filter from a clicked chart, and this visual's drill path.
+  if (typeof applyInteractionFilters === 'function') out = applyInteractionFilters(out, v);
   return out;
 }
 
@@ -1010,7 +1019,8 @@ function mergedFiltersFor(v) {
   const page = currentPage();
   if (page && page.pageFilters) Object.entries(page.pageFilters).forEach(([f, vals]) => add(f, vals));
   if (reportSlicerSelection.field) add(reportSlicerSelection.field, reportSlicerSelection.values);
-  return out;
+  // Same cross-filter and drill path as the in-browser engine.
+  return typeof addInteractionFilters === 'function' ? addInteractionFilters(v, out) : out;
 }
 
 // Real, computed overlays — not decoration. Average/target/reference are

@@ -63,6 +63,7 @@ function applyVisualSort(v, chartData) {
   });
   const reorder = arr => idx.map(i => arr[i]);
   chartData.labels = reorder(chartData.labels);
+  if (Array.isArray(chartData.labelKeys) && chartData.labelKeys.length === n) chartData.labelKeys = reorder(chartData.labelKeys);
   chartData.datasets.forEach(d => {
     Object.keys(d).forEach(k => { if (Array.isArray(d[k]) && d[k].length === n) d[k] = reorder(d[k]); });
   });
@@ -92,6 +93,12 @@ function buildVisualActions(v) {
   const isFocused = vaFocusedId === v.id;
   bar.appendChild(vaButton('focus', isFocused ? 'minimize' : 'maximize', isFocused ? 'Back to report (Esc)' : 'Focus: enlarge this visual'));
   bar.appendChild(vaButton('data', 'table', 'Show the data behind this visual'));
+  if (typeof vaCanDrill === 'function' && vaCanDrill(v)) {
+    const db = vaButton('drill', 'drill', vaDrillOn(v) ? 'Drill mode on: click to show all levels combined' : 'Drill down: one level at a time');
+    if (vaDrillOn(v)) db.classList.add('on');
+    db.setAttribute('aria-pressed', vaDrillOn(v) ? 'true' : 'false');
+    bar.appendChild(db);
+  }
   if (vaCanSort(v)) {
     const sb = vaButton('sort', 'sort', 'Sort');
     const cur = vaEffectiveSort(v);
@@ -109,6 +116,7 @@ function buildVisualActions(v) {
     if (act === 'focus') focusVisual(v.id);
     else if (act === 'data') showVisualData(v.id);
     else if (act === 'sort') vaSortMenu(v, b);
+    else if (act === 'drill') toggleDrill(v);
     else if (act === 'export') vaExportMenu(v, b);
     else if (act === 'more') openVisualContextMenu(v.id, b);
   });
@@ -288,7 +296,7 @@ function vaExitFocus() {
 }
 
 function vaFocusKey(e) {
-  if (e.key === 'Escape' && !document.querySelector('.rpt-context-menu, .dt-overlay')) { e.preventDefault(); vaExitFocus(); }
+  if (e.key === 'Escape' && !document.querySelector('.rpt-context-menu, .dt-overlay, .lm-field-picker')) { e.preventDefault(); vaExitFocus(); }
 }
 
 let vaResizeTimer = null;
@@ -304,3 +312,205 @@ function vaFocusResize() {
     if (v) renderOneVisual(v);
   }, 150);
 }
+
+/* ===========================================================================
+   Chart interactions: click to cross-filter, drill down.
+
+   Cross-filter: clicking a bar, point or slice filters every OTHER visual on
+   the page to that category (each of the visual's category fields, so a
+   combined "Credit / Arcline" bar filters both). Click it again, press Esc,
+   or use the chip in the page bar to clear. The visual's own setting
+   (Interact > Cross filter other visuals) turns it off. Visuals whose data
+   has no such field are left alone rather than emptied.
+
+   Drill down: a chart with two or more category fields shows them combined,
+   as it always has. The Drill down button on its header switches it to one
+   level at a time: click a bar to go a level deeper, use the breadcrumb to
+   come back. Drill state is for this view only and is never saved.
+
+   Both apply through vaInteractionPairs(), which the in-browser filter path
+   and the SQL pushdown both read, so the two engines cannot disagree.
+   =========================================================================== */
+
+let reportCrossFilter = null;   // { sourceId, pageId, pairs: [[field, value], ...] }
+const rptDrill = {};            // visual id -> { path: [value, ...] } while drill mode is on
+
+const VA_DRILLABLE = new Set([...VA_SORTABLE].filter(t => t !== 'table' && t !== 'kpi'));
+
+function vaCrossFilterEnabled(v) { return !v.interactions || v.interactions.crossFilter !== false; }
+function vaCanDrill(v) {
+  return VA_DRILLABLE.has(v.type) && (v.rows || []).length > 1 && (!v.interactions || v.interactions.drillDown !== false);
+}
+function vaDrillOn(v) { return !!rptDrill[v.id] && vaCanDrill(v); }
+
+// The visual as it should be drawn right now: in drill mode, one level.
+function vaDrillView(v) {
+  if (!vaDrillOn(v)) return v;
+  const level = Math.min(rptDrill[v.id].path.length, v.rows.length - 1);
+  return { ...v, rows: [v.rows[level]] };
+}
+
+// [field, value] pairs that narrow visual v: the page's cross-filter (unless
+// v is its source) and v's own drill path.
+function vaInteractionPairs(v) {
+  const pairs = [];
+  const cf = reportCrossFilter;
+  if (cf && cf.sourceId !== v.id && cf.pageId === currentPageId && findVisual(cf.sourceId)) pairs.push(...cf.pairs);
+  if (vaDrillOn(v)) rptDrill[v.id].path.forEach((val, k) => pairs.push([v.rows[k], val]));
+  return pairs;
+}
+
+// In-browser engine. A field the rows do not have is skipped, not matched
+// against undefined (which would empty the visual).
+function applyInteractionFilters(rows, v) {
+  const pairs = vaInteractionPairs(v);
+  if (!pairs.length || !rows.length) return rows;
+  const sample = rows[0];
+  return pairs.reduce((out, [field, val]) => (field in sample ? out.filter(r => String(r[field]) === val) : out), rows);
+}
+
+// SQL pushdown: same pairs, only for fields the visual's table has.
+function addInteractionFilters(v, out) {
+  const pairs = vaInteractionPairs(v);
+  if (!pairs.length) return out;
+  const meta = (typeof availableTables !== 'undefined' ? availableTables : []).find(t => t.key === (v.tableKey || currentTable));
+  const has = f => !meta || (meta.dimensions || []).includes(f) || (meta.numeric || []).includes(f);
+  pairs.forEach(([field, val]) => {
+    if (!has(field)) return;
+    out[field] = out[field] ? out[field].filter(x => String(x) === val) : [val];
+  });
+  return out;
+}
+
+// What a chart needs to be clickable: onSelect for a category label, and the
+// label to show as selected. `view` is the visual as drawn (drill level).
+function vaInteract(view, chartData) {
+  const v = findVisual(view.id) || view;
+  const keysFor = label => {
+    const i = chartData.labels.findIndex(l => String(l) === label);
+    if (i < 0) return null;
+    const keys = (chartData.labelKeys && chartData.labelKeys[i]) || [label];
+    return view.rows.map((f, k) => [f, String(keys[k])]);
+  };
+  const drill = vaDrillOn(v);
+  if (!drill && !vaCrossFilterEnabled(v)) return null;
+  if (!(view.rows || []).length) return null;
+  let selected = null;
+  const cf = reportCrossFilter;
+  if (cf && cf.sourceId === v.id && cf.pageId === currentPageId) {
+    const i = (chartData.labelKeys || chartData.labels.map(l => [l])).findIndex(keys =>
+      cf.pairs.length === view.rows.length && cf.pairs.every(([f, val], k) => f === view.rows[k] && String(keys[k]) === val));
+    if (i >= 0) selected = String(chartData.labels[i]);
+  }
+  const deeper = drill && rptDrill[v.id].path.length < v.rows.length - 1;
+  return {
+    selected,
+    hint: deeper ? 'Click to drill down' : (selected ? 'Click again to clear the filter' : 'Click to filter the page'),
+    onSelect: label => {
+      const pairs = keysFor(label);
+      if (!pairs) return;
+      if (drill && rptDrill[v.id].path.length < v.rows.length - 1) { vaDrillInto(v, pairs[0][1]); return; }
+      setCrossFilter(v, pairs);
+    },
+  };
+}
+
+function setCrossFilter(v, pairs) {
+  const same = reportCrossFilter && reportCrossFilter.sourceId === v.id
+    && JSON.stringify(reportCrossFilter.pairs) === JSON.stringify(pairs);
+  reportCrossFilter = same || !pairs ? null : { sourceId: v.id, pageId: currentPageId, pairs };
+  vaRenderCrossChip();
+  computeAllVisibleVisuals();
+}
+
+function clearCrossFilter() {
+  if (!reportCrossFilter) return;
+  reportCrossFilter = null;
+  vaRenderCrossChip();
+  computeAllVisibleVisuals();
+}
+
+function vaRenderCrossChip() {
+  let chip = document.getElementById('rptCrossFilterChip');
+  const list = document.getElementById('rptPageList');
+  if (!chip && list) {
+    chip = document.createElement('div');
+    chip.id = 'rptCrossFilterChip';
+    chip.className = 'rpt-xf-chip';
+    chip.setAttribute('role', 'status');
+    list.insertAdjacentElement('afterend', chip);
+  }
+  if (!chip) return;
+  const cf = reportCrossFilter;
+  if (!cf || cf.pageId !== currentPageId || !findVisual(cf.sourceId)) { chip.hidden = true; chip.innerHTML = ''; return; }
+  const src = findVisual(cf.sourceId);
+  chip.hidden = false;
+  chip.innerHTML = `${typeof icon === 'function' ? icon('filter') : ''}<span>Filtered by <strong>${escHtml(src.title || src.type)}</strong>: ${
+    cf.pairs.map(([f, val]) => `${escHtml(f)} = ${escHtml(val)}`).join(', ')}</span>
+    <button type="button" aria-label="Clear this filter" title="Clear (Esc)">${typeof icon === 'function' ? icon('x') : '\u00d7'}</button>`;
+  chip.querySelector('button').addEventListener('click', clearCrossFilter);
+}
+
+// ── Drill ─────────────────────────────────────────────────────────────────
+function toggleDrill(v) {
+  if (rptDrill[v.id]) delete rptDrill[v.id];
+  else rptDrill[v.id] = { path: [] };
+  if (reportCrossFilter && reportCrossFilter.sourceId === v.id) reportCrossFilter = null;
+  vaAfterDrill(v);
+}
+
+function vaDrillInto(v, value) {
+  rptDrill[v.id].path.push(value);
+  if (reportCrossFilter && reportCrossFilter.sourceId === v.id) reportCrossFilter = null;
+  vaAfterDrill(v);
+}
+
+function vaDrillTo(v, depth) {
+  if (!rptDrill[v.id]) return;
+  rptDrill[v.id].path = rptDrill[v.id].path.slice(0, depth);
+  if (reportCrossFilter && reportCrossFilter.sourceId === v.id) reportCrossFilter = null;
+  vaAfterDrill(v);
+}
+
+function vaAfterDrill(v) {
+  vaRenderCrossChip();
+  vaRenderCrumbs(v);
+  vaRefreshHeader(v);
+  computeAllVisibleVisuals();
+}
+
+// "Strategy: All > Credit > FundName" under the title while drilling.
+function vaRenderCrumbs(v) {
+  document.querySelectorAll(`.rpt-visual[data-id="${v.id}"] .rpt-visual-head, .rpt-focus-overlay[data-id="${v.id}"] .rpt-visual-head`).forEach(head => {
+    let crumbs = head.querySelector('.rpt-drill-crumbs');
+    if (!vaDrillOn(v)) { if (crumbs) crumbs.remove(); return; }
+    if (!crumbs) {
+      crumbs = document.createElement('nav');
+      crumbs.className = 'rpt-drill-crumbs';
+      crumbs.setAttribute('aria-label', 'Drill path');
+      const title = head.querySelector('.rpt-visual-title');
+      (title || head).insertAdjacentElement('afterend', crumbs);
+      crumbs.addEventListener('mousedown', e => e.stopPropagation());
+    }
+    const path = rptDrill[v.id].path;
+    const parts = [`<button type="button" data-depth="0"${path.length ? '' : ' aria-current="true"'}>${escHtml(v.rows[0])}: All</button>`];
+    path.forEach((val, k) => parts.push(`<button type="button" data-depth="${k + 1}"${k === path.length - 1 ? ' aria-current="true"' : ''}>${escHtml(val)}</button>`));
+    const level = Math.min(path.length, v.rows.length - 1);
+    crumbs.innerHTML = parts.join('<span class="sep">\u203a</span>') + `<span class="lvl">by ${escHtml(v.rows[level])}</span>`;
+    crumbs.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); vaDrillTo(v, Number(b.dataset.depth)); }));
+  });
+}
+
+// Esc clears a cross-filter when nothing else (a menu, a dialog, Focus,
+// a text field) is using it.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !reportCrossFilter) return;
+  // Only a menu or dialog that is actually showing (the page keeps hidden
+  // .modal-bg dialogs around permanently).
+  const open = [...document.querySelectorAll('.rpt-context-menu, .dt-overlay, .modal-bg, .lm-field-picker')]
+    .some(el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed' && getComputedStyle(el).display !== 'none');
+  if (vaFocusedId || open) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+  if (typeof lmCurrentView !== 'undefined' && lmCurrentView !== 'report') return;
+  clearCrossFilter();
+});

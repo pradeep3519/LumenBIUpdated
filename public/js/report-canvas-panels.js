@@ -733,10 +733,18 @@ function renderAnalyticsTab(body, v) {
 
 function renderInteractionsTab(body, v) {
   body.innerHTML = `<div class="rpt-props-section">
-    <label class="rpt-check-row"><input type="checkbox" id="rptIntCross" ${v.interactions.crossFilter ? 'checked' : ''}/> Cross filter other visuals</label>
-    <label class="rpt-check-row"><input type="checkbox" id="rptIntDrill" ${v.interactions.drillDown ? 'checked' : ''}/> Drill down (single row field)</label>
-    <div style="font-size:10px;color:var(--muted);margin-top:8px;">Cross highlight and drill-through reuse the existing dashboard cross-filter and pivot drill-through mechanics; a dedicated non-filtering "highlight only" mode isn't built yet in this phase.</div>
+    <label class="rpt-check-row"><input type="checkbox" id="rptIntCross" ${v.interactions.crossFilter !== false ? 'checked' : ''}/> Clicking a bar, point or slice filters the other visuals on the page</label>
+    <label class="rpt-check-row"><input type="checkbox" id="rptIntDrill" ${v.interactions.drillDown !== false ? 'checked' : ''}/> Offer Drill down when there are two or more category fields</label>
+    <div class="rpt-props-hint">Readers can click to filter in the report viewer too. Esc or the chip in the page bar clears it.</div>
   </div>`;
-  document.getElementById('rptIntCross').addEventListener('change', e => { v.interactions.crossFilter = e.target.checked; });
-  document.getElementById('rptIntDrill').addEventListener('change', e => { v.interactions.drillDown = e.target.checked; });
+  document.getElementById('rptIntCross').addEventListener('change', e => {
+    v.interactions.crossFilter = e.target.checked;
+    if (!e.target.checked && typeof reportCrossFilter !== 'undefined' && reportCrossFilter && reportCrossFilter.sourceId === v.id) clearCrossFilter();
+    else renderOneVisual(v);
+  });
+  document.getElementById('rptIntDrill').addEventListener('change', e => {
+    v.interactions.drillDown = e.target.checked;
+    if (!e.target.checked && typeof rptDrill !== 'undefined') delete rptDrill[v.id];
+    if (typeof vaAfterDrill === 'function') vaAfterDrill(v); else renderOneVisual(v);
+  });
 }

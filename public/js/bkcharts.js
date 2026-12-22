@@ -541,10 +541,30 @@ function bkPointer(c, spec) {
   const pill = bkDiv('bk-pill', c.wrap);
   pill.style.opacity = '0';
 
+  // The selected category, shown as a band behind the pointer layer.
+  if (c.selectedLabel != null) {
+    const si = labels.findIndex(l => String(l) === c.selectedLabel);
+    if (si >= 0) {
+      const bw = ((xScale.bandwidth && xScale.bandwidth()) || c.plotW / Math.max(1, labels.length) * 0.7) + 6;
+      const band = bkEl('rect', { x: xScale.centerAt(si) - bw / 2, y: 0, width: bw, height: c.plotH,
+        class: 'bk-select-band', 'pointer-events': 'none' });
+      c.root.insertBefore(band, c.root.firstChild);
+    }
+  }
+
   const hit = bkEl('rect', {
     x: 0, y: 0, width: c.plotW, height: c.plotH,
     fill: 'transparent', class: 'bk-hit',
   }, layer);
+  if (c.onSelect) {
+    hit.style.cursor = 'pointer';
+    hit.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const b = c.svg.getBoundingClientRect();
+      const i = xScale.indexAt((ev.clientX - b.left) * (c.W / b.width) - c.m.left);
+      if (i >= 0 && i < labels.length) c.onSelect(String(labels[i]));
+    });
+  }
 
   let active = -1;
   const show = (i, clientX) => {
@@ -573,7 +593,8 @@ function bkPointer(c, spec) {
           `<span class="bk-tip-key" style="background:${bkEsc(r.color)}"></span>` +
           `<span class="bk-tip-name">${bkEsc(r.name)}</span>` +
           `<span class="bk-tip-val">${bkEsc(r.text != null ? r.text : bkNum(r.value))}</span>` +
-        `</div>`).join('');
+        `</div>`).join('') +
+      (c.onSelect && c.selectHint ? `<div class="bk-tip-hint">${bkEsc(c.selectHint)}</div>` : '');
 
     // Flip the tooltip to the other side of the crosshair near the right edge
     // rather than letting it run off the chart.
@@ -631,6 +652,24 @@ function bkEsc(s) {
 /* ── Legend ────────────────────────────────────────────────────────────────
    Clickable: a click toggles a series, a hover highlights it. Both are what
    makes a five-series chart readable, and neither costs anything. */
+/* Click to select (cross-filter / drill in the Report). Optional: a caller
+   passes cfg._interact = { onSelect(label), selected } and every mark that
+   stands for one category becomes a button for it. With a selection, the
+   other marks dim so the chosen one reads as "this one". Charts with no
+   _interact behave exactly as before. */
+function bkClickable(c, el, label) {
+  if (!c.onSelect || label === undefined || label === null) return;
+  el.setAttribute('data-bk-label', String(label));
+  el.style.cursor = 'pointer';
+  if (c.selectHint) {
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    t.textContent = String(label) + ': ' + c.selectHint;
+    el.appendChild(t);
+  }
+  el.addEventListener('click', (e) => { e.stopPropagation(); c.onSelect(String(label)); });
+  if (c.selectedLabel != null && String(label) !== c.selectedLabel) el.classList.add('bk-dimmed');
+}
+
 function bkLegend(c, series, onToggle, onHover) {
   const el = bkDiv('bk-legend', c.host);
   series.forEach((s, i) => {
@@ -1379,6 +1418,7 @@ function bkRenderPie(c, labels, datasets, opts) {
       fill, stroke: c.th.surface, 'stroke-width': 2, class: 'bk-slice',
     }, marks);
     const mid = (a + a1) / 2, aStart = a, aEnd = a1;
+    bkClickable(c, path, labels[i]);
 
     path.addEventListener('mouseenter', () => {
       // Pull the slice out along its own bisector — the classic explode, which
@@ -1608,6 +1648,7 @@ function bkRenderFunnel(c, labels, datasets) {
       'dominant-baseline': 'middle', fill: c.th.muted, 'font-size': 11, 'pointer-events': 'none' }, marks)
       .textContent = bkNum(r.value) + (step != null ? `  ↓${step.toFixed(0)}%` : '');
 
+    bkClickable(c, seg, r.name);
     seg.addEventListener('mouseenter', () => {
       seg.style.filter = 'brightness(1.12)';
       tip.innerHTML = `<div class="bk-tip-head">${bkEsc(r.name)}</div>` +
@@ -1965,6 +2006,11 @@ function bkRender(canvas, kind, labels, datasets, cfg, opts) {
   const c = bkShell(host, {
     cfg, height: o.height, margin: bkMarginFor(kind), ariaLabel: o.ariaLabel || kind,
   });
+  const ix = (cfg && cfg._interact) || null;
+  c.onSelect = ix && typeof ix.onSelect === 'function' ? ix.onSelect : null;
+  c.selectedLabel = ix && ix.selected != null ? String(ix.selected) : null;
+  c.selectHint = ix && ix.hint ? String(ix.hint) : '';
+  if (c.onSelect) c.wrap.classList.add('bk-interactive');
 
   let api = {};
   try {
@@ -2315,6 +2361,7 @@ function bkRenderBarH(c, labels, datasets, opts) {
         : `M${bx + bw},${by}L${bx + r},${by}Q${bx},${by} ${bx},${by + r}` +
           `L${bx},${by + bh - r}Q${bx},${by + bh} ${bx + r},${by + bh}L${bx + bw},${by + bh}Z`;
       const bar = bkEl('path', { d, fill: `url(#${gid})`, class: 'bk-bar' }, g);
+      bkClickable(c, bar, lb);
       bar.addEventListener('mouseenter', () => {
         bar.style.filter = 'brightness(1.12)';
         tip.innerHTML = `<div class="bk-tip-head">${bkEsc(lb)}</div>` +
@@ -2369,6 +2416,7 @@ function bkRenderPolar(c, labels, datasets) {
       fill: bkRgba(colors[i], 0.78), stroke: c.th.surface, 'stroke-width': 1.5, class: 'bk-slice',
     }, marks);
     arcs.push(arc);
+    bkClickable(c, arc, labels[i]);
     arc.addEventListener('mouseenter', () => {
       arc.setAttribute('fill', colors[i]);
       arcs.forEach(p => { if (p !== arc) p.style.opacity = '0.3'; });
@@ -2443,6 +2491,7 @@ function bkRenderTreemap(c, labels, datasets) {
       }
     }
     bkAnimate(cell, 'bk-fade-in', 320, null, 14 * i);
+    bkClickable(c, cell, it.name);
     cell.addEventListener('mouseenter', () => {
       cell.setAttribute('stroke', c.th.text);
       cell.setAttribute('stroke-width', 2);
@@ -2577,6 +2626,7 @@ function bkRenderWaterfall(c, labels, datasets) {
         fill: c.th.muted, 'font-size': 10, 'pointer-events': 'none' }, marks)
         .textContent = (b.isTotal || b.value < 0 ? '' : '+') + bkAxisNum(b.value);
     }
+    if (!b.isTotal) bkClickable(c, bar, b.name);
     bar.addEventListener('mouseenter', () => {
       bar.setAttribute('opacity', 1);
       tip.innerHTML = `<div class="bk-tip-head">${bkEsc(b.name)}</div>` +

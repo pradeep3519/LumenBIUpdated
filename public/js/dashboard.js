@@ -417,7 +417,9 @@ function computeTileChartData(spec, rowsOverride) {
       });
     });
   }
-  return { labels, datasets };
+  // labelKeys: the category values behind each label, so a click on a
+  // combined "Credit / Arcline" bar can filter by each field exactly.
+  return { labels, datasets, labelKeys: rowCombos };
 }
 
 function renderDashboard() {
