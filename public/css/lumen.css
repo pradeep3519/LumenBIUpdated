@@ -1351,3 +1351,9 @@ html[data-theme="dark"] .rpt-visual{box-shadow:0 1px 3px oklch(0 0 0/.35);}
 .lm-fp-code { font-family: var(--font-mono); font-size: 12px; color: var(--muted); padding-top: 6px; border-top: 1px dashed var(--border); }
 .lm-fonts-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 @media (max-width: 720px) { .lm-fonts-body { grid-template-columns: 1fr; } }
+
+/* Report theme font (applyReportFonts in report-canvas-ui.js) */
+.rpt-theme-section { margin-top: 10px; }
+.rpt-font-select { cursor: pointer; }
+.rpt-props-hint { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.rpt-font-section { margin-bottom: 8px; }

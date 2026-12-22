@@ -225,6 +225,51 @@ function closeAddVisualMenu() {
   document.querySelectorAll('.rpt-add-visual-menu').forEach(m => m.remove());
 }
 
+
+// ── Report theme font ─────────────────────────────────────────────────────
+// Set as CSS variables on the canvas (report font) and on each visual frame
+// (override), so everything inside follows without any renderer knowing:
+// SVG chart text reads --font-sans, card numbers --font-display, tables
+// inherit. The preview and PDF export render the same DOM, so they follow too.
+function applyReportFonts() {
+  const canvas = document.getElementById('reportCanvas');
+  if (!canvas || typeof lmFontStack !== 'function') return;
+  const setVars = (el, id) => {
+    const stack = id ? lmFontStack(id) : '';
+    ['--font-sans', '--font-display'].forEach(t => { if (stack) el.style.setProperty(t, stack); else el.style.removeProperty(t); });
+    if (stack) el.style.fontFamily = 'var(--font-sans)'; else el.style.removeProperty('font-family');
+  };
+  setVars(canvas, reportTheme && reportTheme.font);
+  const page = typeof currentPage === 'function' ? currentPage() : null;
+  (page ? page.visuals : []).forEach(v => {
+    const frame = canvas.querySelector(`.rpt-visual[data-id="${v.id}"]`);
+    if (frame) setVars(frame, v.font || null);
+  });
+}
+
+function setReportFont(id) {
+  reportTheme = Object.assign({}, reportTheme, { font: id || null });
+  applyReportFonts();
+  computeAllVisibleVisuals();   // card values re-fit to the new letter widths
+}
+
+function setVisualFont(v, id) {
+  v.font = id || null;
+  applyReportFonts();
+  renderOneVisual(v);
+}
+
+// <select> for a font: first entry is the inherited value, then the list.
+function reportFontSelectHtml(id, selected, inheritLabel) {
+  const opts = (typeof LM_FONT_FAMILIES !== 'undefined' ? LM_FONT_FAMILIES : []);
+  const group = (kind, title) => `<optgroup label="${title}">${opts.filter(f => f.kind === kind).map(f =>
+    `<option value="${f.id}"${f.id === selected ? ' selected' : ''} style="font-family:${lmFontStack(f.id).replace(/"/g, '&quot;')}">${escHtml(f.label)}</option>`).join('')}</optgroup>`;
+  return `<select class="pbi-search rpt-font-select" id="${id}"${selected ? ` style="font-family:${lmFontStack(selected).replace(/"/g, '&quot;')}"` : ''}>
+    <option value=""${!selected ? ' selected' : ''}>${escHtml(inheritLabel)}</option>
+    ${group('sans', 'Sans serif')}${group('mono', 'Monospace')}
+  </select>`;
+}
+
 // ── Canvas ───────────────────────────────────────────────────────────────
 function renderReportCanvas() {
   const canvas = document.getElementById('reportCanvas');
@@ -256,6 +301,7 @@ function renderReportCanvas() {
     canvas.style.height = Math.max(100, ...page.visuals.map(v => v.y + v.h + 40)) + 'px';
   }
 
+  applyReportFonts();   // before computing, so card values fit with the right letter widths
   computeAllVisibleVisuals();
 }
 

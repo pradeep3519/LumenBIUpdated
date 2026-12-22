@@ -121,6 +121,8 @@ function collectWorkspaceSnapshot() {
     // Bookmarks belong to the report. They used to live only in a page
     // variable, lost on reload and never shared with the report.
     bookmarks: typeof lmBookmarks !== 'undefined' ? lmBookmarks : [],
+    // Report theme: the font every visual uses unless it overrides it.
+    reportTheme: typeof reportTheme !== 'undefined' ? reportTheme : undefined,
   };
 }
 
@@ -145,6 +147,8 @@ async function applyWorkspaceSnapshot(snap) {
   // A report saved before bookmarks were stored has none; clear the previous
   // report's rather than carrying them over.
   if (typeof lmBookmarks !== 'undefined') lmBookmarks = Array.isArray(snap.bookmarks) ? snap.bookmarks : [];
+  // Same for the theme: an older report has none, so it gets the default.
+  if (typeof reportTheme !== 'undefined') reportTheme = Object.assign({ font: null }, snap.reportTheme || {});
 
   if (snap.currentTable) {
     currentTable = snap.currentTable;
@@ -279,6 +283,7 @@ function newReport(opts) {
   if (typeof reportSlicerSelection !== 'undefined') reportSlicerSelection = { field: null, values: new Set() };
   if (typeof reportBrand !== 'undefined') reportBrand = { show: true, title: 'Dashboard', subtitle: '' };
   if (typeof lmBookmarks !== 'undefined') lmBookmarks = [];
+  if (typeof reportTheme !== 'undefined') reportTheme = { font: null };
   if (typeof reportEditMode !== 'undefined' && !reportEditMode && typeof setReportMode === 'function') setReportMode('edit');
 
   currentReportId = null;
@@ -536,7 +541,7 @@ function hasUnsavedChanges(opts) {
 }
 
 // What newReport() clears. Keep in step with its body.
-const NEW_REPORT_CLEARS = ['reportPages', 'currentPageId', 'dashTiles', 'rbRows', 'rbColumns', 'reportBrand', 'bookmarks'];
+const NEW_REPORT_CLEARS = ['reportPages', 'currentPageId', 'dashTiles', 'rbRows', 'rbColumns', 'reportBrand', 'bookmarks', 'reportTheme'];
 
 function initUnsavedChangesGuard() {
   window.addEventListener('beforeunload', e => {

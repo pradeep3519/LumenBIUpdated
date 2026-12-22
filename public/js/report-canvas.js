@@ -12,6 +12,10 @@
 // instead of grid-flowed, and with a wider set of possible `type`s.
 
 let reportPages = [];
+// Report-wide theme, saved with the report. font: an id from fonts.js
+// (LM_FONT_FAMILIES), or null for the app's designed fonts. A visual can
+// override it with v.font.
+let reportTheme = { font: null };
 let currentPageId = null;
 let selectedVisualIds = [];
 let reportEditMode = true;

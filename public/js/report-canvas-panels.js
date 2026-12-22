@@ -310,8 +310,20 @@ function renderPropertiesPanel() {
   const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
 
   if (!selectedVisualIds.length) {
+    // With nothing selected, the pane edits the report itself.
     body.innerHTML = '<div class="no-saved" style="padding:10px 2px;font-size:11px;">'
-      + 'Nothing selected. Pick a visual type above to add one, or click a visual on the canvas to edit it.</div>';
+      + 'Nothing selected. Pick a visual type above to add one, or click a visual on the canvas to edit it.</div>'
+      + `<div class="rpt-props-section rpt-theme-section">
+           <div class="rpt-props-label">Report theme</div>
+           <div class="pbi-well-label"><span>Report font</span></div>
+           ${reportFontSelectHtml('rptReportFont', reportTheme.font, 'Designed fonts (default)')}
+           <div class="rpt-props-hint">Every visual in this report uses it, for everyone who opens the report. A visual can choose its own in Format.</div>
+         </div>`;
+    const sel = document.getElementById('rptReportFont');
+    if (sel) sel.addEventListener('change', () => {
+      sel.style.fontFamily = sel.value ? lmFontStack(sel.value) : '';
+      setReportFont(sel.value);
+    });
     return;
   }
   if (selectedVisualIds.length > 1) { renderMultiSelectProps(body); return; }
@@ -682,7 +694,17 @@ function renderWellPills(v, wellKey) { renderWellItems(v, wellKey); }
 
 // ── Format / Analytics / Interactions ──────────────────────────────────────
 function renderFormatTab(body, v) {
-  body.innerHTML = '<div id="fmtSections"></div>';
+  const inherit = reportTheme.font && typeof lmFontById === 'function' && lmFontById(reportTheme.font)
+    ? 'Report font (' + lmFontById(reportTheme.font).label + ')' : 'Report font (default)';
+  body.innerHTML = `<div class="rpt-props-section rpt-font-section">
+      <div class="pbi-well-label"><span>Font</span></div>
+      ${reportFontSelectHtml('rptVisualFont', v.font || '', inherit)}
+    </div><div id="fmtSections"></div>`;
+  const fsel = document.getElementById('rptVisualFont');
+  if (fsel) fsel.addEventListener('change', () => {
+    fsel.style.fontFamily = fsel.value ? lmFontStack(fsel.value) : '';
+    setVisualFont(v, fsel.value);
+  });
   if (typeof renderFormatSections !== 'function') return;
   const ctx = {
     cfg: v.viz,
