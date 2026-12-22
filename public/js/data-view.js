@@ -153,6 +153,17 @@ async function selectDataTable(key) {
   renderDataPreview();
   renderColumnInfoPanel();
 
+  // Already loaded (start-up loads the current table into tableCache):
+  // show that instead of downloading the same table a second time (U18).
+  const cached = dataViewCachedSource(key);
+  if (cached) {
+    dataViewTableData = cached;
+    dataViewState = cached.rows.length ? 'success' : 'no-rows';
+    renderDataPreview();
+    renderColumnInfoPanel();
+    return;
+  }
+
   let fieldsResult;
   try {
     fieldsResult = await fetchApi('/api/fields?table=' + encodeURIComponent(key));
@@ -183,6 +194,28 @@ async function selectDataTable(key) {
   // The panel was last drawn in the 'loading' state, so without this it kept
   // saying "Select a table" with a table open until a column was clicked.
   renderColumnInfoPanel();
+}
+
+// The source rows of a table already in tableCache, or null. Cached rows can
+// also carry columns computed in the browser (DAX calculated columns,
+// calculated columns); the Data view shows the source, so those are left
+// out. Rows are copied only when there is something to leave out.
+function dataViewCachedSource(key) {
+  const c = typeof tableCache !== 'undefined' ? tableCache[key] : null;
+  if (!c || c.rowsPending || !Array.isArray(c.rows) || !c.rows.length) return null;
+  const computed = new Set([
+    ...(typeof daxColumns !== 'undefined' ? daxColumns.filter(d => d.table === key).map(d => d.name) : []),
+    ...(typeof calculatedColumns !== 'undefined' ? calculatedColumns.map(d => d.name) : []),
+  ]);
+  const keep = Object.keys(c.rows[0]).filter(k => !computed.has(k));
+  const rows = keep.length === Object.keys(c.rows[0]).length
+    ? c.rows
+    : c.rows.map(r => { const o = {}; keep.forEach(k => { o[k] = r[k]; }); return o; });
+  return {
+    rows,
+    numeric: (c.numeric || []).filter(n => !computed.has(n)),
+    dimensions: (c.dimensions || []).filter(n => !computed.has(n)),
+  };
 }
 
 // ── Column statistics (shared by the header row and the right panel) ────
