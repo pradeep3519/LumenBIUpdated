@@ -88,6 +88,9 @@ const check = (label, cond, detail) => {
   check('dropping a category makes a table of it', vs.length === 2 && vs[1].type === 'table' && vs[1].rows[0] === 'Strategy', vs);
 
   // Mid-drag: start a real drag and stop over the table.
+  // The Fields list can be shorter than the table's columns (it is on a
+  // 900px window under the tabbed ribbon), so bring the row into view first.
+  await fieldRow('NAV').scrollIntoViewIfNeeded();
   const src = await fieldRow('NAV').boundingBox();
   const tgt = await page.locator(`.rpt-visual[data-id="${vs[1].id}"]`).boundingBox();
   await page.mouse.move(src.x + 20, src.y + src.height / 2);

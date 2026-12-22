@@ -9,6 +9,9 @@
 // why, rather than wired to a stub that silently does nothing.
 
 const LM_RIB_ICON = {
+  chevup: '<polyline points="6 15 12 9 18 15"/>',
+  chevdown: '<polyline points="6 9 12 15 18 9"/>',
+  newpage: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/>',
   visual: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="17" x2="8" y2="11"/><line x1="12" y1="17" x2="12" y2="7"/><line x1="16" y1="17" x2="16" y2="13"/>',
   text: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
@@ -78,10 +81,74 @@ function lmRibbonHTML(groups) {
   }).join('');
 }
 
-function lmMountRibbon(hostId, groups) {
+// ── Tabbed ribbon (Power BI style) ────────────────────────────────────────
+// A ribbon whose groups name a `tab` is drawn as tabs over large
+// icon-over-label buttons, with each group's name underneath. Group keys and
+// item positions are unchanged, so data-lm-cmd="ins:0" still means the same
+// button. The active tab and the collapsed state survive the remount every
+// few seconds (and a reload).
+const LM_RIB_TAB_KEY = 'lmRibbonTabs';
+function lmRibbonPrefs() {
+  try { return JSON.parse(localStorage.getItem(LM_RIB_TAB_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function lmSaveRibbonPrefs(p) { try { localStorage.setItem(LM_RIB_TAB_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ } }
+
+function lmTabbedRibbonHTML(hostId, groups) {
+  const tabs = [...new Set(groups.map(g => g.tab))];
+  const prefs = lmRibbonPrefs();
+  const mine = prefs[hostId] || {};
+  const active = tabs.includes(mine.tab) ? mine.tab : tabs[0];
+  const collapsed = !!mine.collapsed;
+  const tabStrip = `<div class="lm-rtabs" role="tablist">${tabs.map(t =>
+    `<button type="button" role="tab" class="lm-rtab${t === active ? ' active' : ''}" data-lm-tab="${escAttr(t)}" aria-selected="${t === active}">${escHtml(t)}</button>`).join('')}
+    <button type="button" class="lm-rcollapse" data-lm-collapse title="${collapsed ? 'Show the ribbon' : 'Collapse the ribbon'} (Ctrl+F1)" aria-label="${collapsed ? 'Show the ribbon' : 'Collapse the ribbon'}">${lmIcon(collapsed ? 'chevdown' : 'chevup')}</button></div>`;
+  const body = groups.filter(g => g.tab === active).map(g => {
+    const btns = g.items.map((it, i) => {
+      if (it.sep) return '';
+      const idx = g.items.indexOf(it);
+      const cls = 'lm-rbig' + (it.active ? ' active' : '');
+      const dis = it.why ? ' disabled title="' + escAttr(it.why) + '"' : ' title="' + escAttr(it.title || it.label) + '"';
+      return `<button type="button" class="${cls}" data-lm-cmd="${escAttr(g.key + ':' + idx)}"${dis}>${it.icon ? lmIcon(it.icon) : ''}<span>${escHtml(it.label || it.title || '')}</span></button>`;
+    }).join('');
+    return `<div class="lm-rbgroup"><div class="lm-rbgroup-btns">${btns}</div><span class="lbl">${escHtml(g.label)}</span></div>`;
+  }).join('');
+  return { html: tabStrip + `<div class="lm-rbody"${collapsed ? ' hidden' : ''}>${body}</div>`, collapsed };
+}
+
+function lmMountRibbon(hostId, groups, build) {
   const host = document.getElementById(hostId);
   if (!host) return;
-  host.innerHTML = lmRibbonHTML(groups);
+  // With a builder, tab and collapse clicks rebuild the groups, so states
+  // like "Grid on" are current rather than as of the last mount.
+  if (build) host.__lmRibBuild = build;
+  const fresh = () => (host.__lmRibBuild ? host.__lmRibBuild() : groups);
+  if (groups.some(g => g.tab)) {
+    const { html, collapsed } = lmTabbedRibbonHTML(hostId, groups);
+    host.classList.add('lm-ribbon-tabbed');
+    host.classList.toggle('collapsed', collapsed);
+    host.innerHTML = html;
+    host.querySelectorAll('[data-lm-tab]').forEach(t => t.addEventListener('click', () => {
+      const prefs = lmRibbonPrefs();
+      // Clicking a tab while collapsed opens the ribbon on that tab.
+      prefs[hostId] = { tab: t.dataset.lmTab, collapsed: false };
+      lmSaveRibbonPrefs(prefs);
+      lmMountRibbon(hostId, fresh());
+    }));
+    const col = host.querySelector('[data-lm-collapse]');
+    if (col) col.addEventListener('click', () => lmToggleRibbonCollapsed(hostId, fresh()));
+    // On a narrow screen the button row scrolls sideways, with the same
+    // edge fades and mouse-wheel scrolling as a flat ribbon. The row is new
+    // on every remount, so its scroll position is carried over.
+    const body = host.querySelector('.lm-rbody');
+    if (body) {
+      body.scrollLeft = host.__lmRibScroll || 0;
+      body.addEventListener('scroll', () => { host.__lmRibScroll = body.scrollLeft; }, { passive: true });
+      lmWatchRibbonOverflow(body);
+    }
+  } else {
+    host.classList.remove('lm-ribbon-tabbed', 'collapsed');
+    host.innerHTML = lmRibbonHTML(groups);
+  }
   host.querySelectorAll('[data-lm-cmd]').forEach(btn => {
     const [key, idx] = btn.dataset.lmCmd.split(':');
     const g = groups.find(x => x.key === key);
@@ -89,7 +156,15 @@ function lmMountRibbon(hostId, groups) {
     if (!item || !item.run) return;
     btn.addEventListener('click', () => { try { item.run(); } catch (e) { showToast(e.message, 'error'); } });
   });
-  lmWatchRibbonOverflow(host);
+  if (!host.classList.contains('lm-ribbon-tabbed')) lmWatchRibbonOverflow(host);
+}
+
+function lmToggleRibbonCollapsed(hostId, groups) {
+  const prefs = lmRibbonPrefs();
+  const mine = prefs[hostId] || {};
+  prefs[hostId] = { tab: mine.tab, collapsed: !mine.collapsed };
+  lmSaveRibbonPrefs(prefs);
+  lmMountRibbon(hostId, groups);
 }
 
 // A ribbon wider than its workspace scrolls sideways. Fades mark the edge
@@ -125,31 +200,32 @@ const lmCall = (name, ...args) => () => {
 // ── Ribbon definitions, one per workspace ────────────────────────────────
 function lmReportRibbon() {
   return [
-    { key: 'edit', label: 'Edit', items: [
+    { key: 'edit', label: 'Report', tab: 'Home', items: [
       { label: 'New', icon: 'newdoc', run: lmCall('newReport') },
       { label: 'Save', icon: 'save', run: lmCall('openReportsModal') },
     ] },
-    { key: 'ins', label: 'Insert', items: [
+    { key: 'ins', label: 'Insert', tab: 'Insert', items: [
       { label: 'Visual', icon: 'visual', run: lmCall('addReportVisual') },
       { label: 'Text box', icon: 'text', run: lmCall('addReportVisual', 'textbox') },
       { label: 'Image', icon: 'image', run: lmCall('addReportVisual', 'image') },
       { label: 'Shape', icon: 'shape', run: lmCall('addReportVisual', 'shape') },
       { label: 'Slicer', icon: 'slicer', run: lmCall('addReportVisual', 'slicer') },
+      { label: 'New page', icon: 'newpage', run: lmCall('addReportPage') },
     ] },
-    { key: 'data', label: 'Data', items: [
+    { key: 'data', label: 'Data', tab: 'Home', items: [
       { label: 'Fields', icon: 'fields', run: () => lmRevealPane('paneFields') },
       { label: 'Filters', icon: 'filter', run: () => lmRevealPane('paneFilters') },
       { label: 'Visualizations', icon: 'visual', run: () => lmRevealPane('paneViz') },
       { label: 'New measure', icon: 'sigma', run: lmCall('openMeasureModal') },
     ] },
-    { key: 'view', label: 'View', items: [
+    { key: 'view', label: 'Page view', tab: 'View', items: [
       { label: lmZoomModeLabel(), icon: 'zoom', run: () => lmZoomMenu(lmRibAnchor('report', 'view:0')) },
       { label: 'Grid', icon: 'grid', active: lmCanvasGrid, run: lmToggleCanvasGrid },
       { label: 'Align', icon: 'align', run: () => lmAlignMenu(lmRibAnchor('report', 'view:2')) },
       { label: 'Select', icon: 'select', run: lmSelectAllVisuals },
       { label: 'Bookmarks', icon: 'bookmark', run: lmBookmarksMenu },
     ] },
-    { key: 'act', label: 'Actions', items: [
+    { key: 'act', label: 'Share', tab: 'Home', items: [
       { label: 'Refresh', icon: 'refresh', run: lmCall('refreshData') },
       { label: 'Export', icon: 'export', run: () => lmPopupMenu(lmRibAnchor('report', 'act:1'), [
         ['Excel — the data behind each visual', () => exportReportExcel()],
@@ -776,7 +852,7 @@ function lmRefreshHeads() {
 // Ribbons are re-mounted rather than patched, because several of their
 // buttons show state (Edit/View, Grid on/off, the Explore mode).
 function lmRemountRibbons() {
-  LM_PAGEHEADS.forEach(p => { if (p.ribbon) lmMountRibbon('lmRibbon-' + p.id, p.ribbon()); });
+  LM_PAGEHEADS.forEach(p => { if (p.ribbon) lmMountRibbon('lmRibbon-' + p.id, p.ribbon(), p.ribbon); });
   if (document.getElementById('exploreRibbon')) lmMountRibbon('exploreRibbon', lmExploreRibbon());
 }
 
@@ -819,4 +895,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // LM_HEAD_TRIGGERS exist; a load listener runs after those.
   window.addEventListener('load', lmWatchHeadTriggers);
   setInterval(lmRefreshChrome, 3000);
+});
+
+// Ctrl+F1 collapses / shows the Report ribbon, as in Power BI.
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey && e.key === 'F1')) return;
+  if (typeof lmCurrentView === 'undefined' || lmCurrentView !== 'report') return;
+  e.preventDefault();
+  lmToggleRibbonCollapsed('lmRibbon-report', lmReportRibbon());
 });

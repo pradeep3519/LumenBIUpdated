@@ -222,7 +222,7 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
       return {
         active: document.querySelector('.lm-nav-item.active') ? document.querySelector('.lm-nav-item.active').dataset.lmView : null,
         needs: o.needs.map(s => ({ s, ok: vis(document.querySelector(s)), text: (document.querySelector(s) || {}).innerText || '' })),
-        ribbonBtns: o.ribbon ? document.querySelectorAll(o.ribbon + ' .lm-rbtn').length : -1,
+        ribbonBtns: o.ribbon ? document.querySelectorAll(o.ribbon + ' .lm-rbtn, ' + o.ribbon + ' .lm-rbig').length : -1,
         crumb: (document.getElementById('workspaceTitle') || {}).textContent || '',
         headSub: (document.querySelector('.view-page:not([style*="display: none"]) .lm-pagehead .sub') || {}).innerText || '',
       };

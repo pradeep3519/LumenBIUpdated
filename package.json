@@ -14,7 +14,7 @@
     "test:aggregate": "node scripts/test-aggregate-sql.js && node scripts/test-aggregate-routing.js && node scripts/test-aggregate-equivalence.js",
     "test:permissions": "node scripts/test-table-permissions.js",
     "test:governance": "node scripts/test-governance.js && node scripts/test-governance-ui.js",
-    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell && npm run e2e:model-layout && npm run e2e:data-layout && npm run e2e:boot-race && npm run e2e:page-heads && npm run e2e:report-selection && npm run e2e:report-bookmarks && npm run e2e:report-card-fit && npm run e2e:report-rail-layout && npm run e2e:fonts && npm run e2e:report-font && npm run e2e:overview && npm run e2e:report-visual-actions && npm run e2e:report-interactions && npm run e2e:report-build-assist && npm run e2e:data-reuse && npm run e2e:explore-to-report && npm run e2e:canvas-autofit",
+    "e2e": "npm run e2e:matrix && npm run e2e:aggregate && npm run e2e:lumen && npm run e2e:rail && npm run e2e:model && npm run e2e:dax && npm run e2e:new-report && npm run e2e:uploads && npm run e2e:canvas-size && npm run e2e:shell && npm run e2e:model-layout && npm run e2e:data-layout && npm run e2e:boot-race && npm run e2e:page-heads && npm run e2e:report-selection && npm run e2e:report-bookmarks && npm run e2e:report-card-fit && npm run e2e:report-rail-layout && npm run e2e:fonts && npm run e2e:report-font && npm run e2e:overview && npm run e2e:report-visual-actions && npm run e2e:report-interactions && npm run e2e:report-build-assist && npm run e2e:data-reuse && npm run e2e:explore-to-report && npm run e2e:canvas-autofit && npm run e2e:ribbon-tabs",
     "e2e:matrix": "node scripts/e2e-matrix.js",
     "e2e:aggregate": "node scripts/e2e-aggregate.js",
     "spike": "node --expose-gc scripts/volume-spike.js",
@@ -54,7 +54,8 @@
     "e2e:data-reuse": "node scripts/e2e-data-reuse.js",
     "benchmark": "node scripts/benchmark-sql.js",
     "e2e:explore-to-report": "node scripts/e2e-explore-to-report.js",
-    "e2e:canvas-autofit": "node scripts/e2e-canvas-autofit.js"
+    "e2e:canvas-autofit": "node scripts/e2e-canvas-autofit.js",
+    "e2e:ribbon-tabs": "node scripts/e2e-ribbon-tabs.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

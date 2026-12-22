@@ -127,6 +127,14 @@ gets implemented. It applies to every phase after Phase 0.
   1280px** through `watchPropertiesDrawer(hostId, onClose)` in `shell.js`.
   Mark "nothing worth showing" with an element of class `mdl-editor-idle`
   inside the panel; anything else slides the drawer in. Model and Data use it.
+- **The Report ribbon is tabbed (Home / Insert / View), as in Power BI.**
+  A ribbon group with a `tab` property switches `lmMountRibbon` to the tabbed
+  layout; the other workspaces keep the flat one. The open tab and the
+  collapsed state live in `localStorage.lmRibbonTabs` per host, Ctrl+F1 or the
+  chevron collapses it. Pass a builder as the third argument
+  (`lmRemountRibbons` does) so tab clicks rebuild the groups with current
+  states. In tests, never let a ribbon re-mount while you have stubbed a
+  global: groups capture function references at build time.
 - **The Report rail is one 300px column (S1).** Visualizations and Filters
   are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
   (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of

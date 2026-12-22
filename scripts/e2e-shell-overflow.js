@@ -37,8 +37,11 @@ async function open(browser, width, view) {
   return { page, errors };
 }
 
+// The Report ribbon is tabbed (Power BI style); its button row is what
+// scrolls when the screen is too narrow for it.
 const ribbonState = page => page.evaluate(() => {
-  const r = document.getElementById('lmRibbon-report');
+  const host = document.getElementById('lmRibbon-report');
+  const r = host.querySelector('.lm-rbody') || host;
   const box = r.getBoundingClientRect();
   const last = [...r.querySelectorAll('[data-lm-cmd]')].pop().getBoundingClientRect();
   return {
@@ -52,11 +55,11 @@ const ribbonState = page => page.evaluate(() => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || process.env.PW_CHROME || undefined });
   console.log('\nRibbon overflow\n');
 
-  const mid = await open(browser, 1440, 'report');
+  const mid = await open(browser, 380, 'report');
   let r = await ribbonState(mid.page);
-  check('at 1440px the Report ribbon is wider than the workspace', r.overflows, r);
+  check('at 380px the Report ribbon\u2019s buttons are wider than the workspace', r.overflows, r);
   check('...so its right edge fades, and the left does not', r.fadeR && !r.fadeL, r);
-  const box = await mid.page.locator('#lmRibbon-report').boundingBox();
+  const box = await mid.page.locator('#lmRibbon-report .lm-rbody').boundingBox();
   await mid.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await mid.page.mouse.wheel(0, 2000);
   await mid.page.waitForTimeout(300);

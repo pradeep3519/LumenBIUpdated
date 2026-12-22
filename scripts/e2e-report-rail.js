@@ -77,6 +77,8 @@ const check = (label, cond, detail) => {
   check('the rail is on the right of the canvas', rail.railBox.x > rail.canvas.x);
 
   console.log('\nAdd visual: no pop-up, a Table by default\n');
+  // Visual is on the ribbon's Insert tab.
+  await page.click('#lmRibbon-report .lm-rtab[data-lm-tab="Insert"]');
   await page.click('[data-lm-cmd="ins:0"]');
   await page.waitForTimeout(700);
   const added = await page.evaluate(() => ({
