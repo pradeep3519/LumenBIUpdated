@@ -245,6 +245,12 @@ function renderReportVizGallery() {
   const host = document.getElementById('rptVizGallery');
   if (!host) return;
   const v = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+  // As in Power BI, the type gallery belongs to Build. With nothing
+  // selected it stays, since that is how a new visual is added.
+  const hide = reportPropsTab !== 'build' && selectedVisualIds.length > 0;
+  host.hidden = hide;
+  const nameRow = document.getElementById('rptVizGalleryName');
+  if (nameRow) nameRow.hidden = hide;
   const types = reportGalleryTypes();
 
   /* Grouped by what the chart is FOR. Twenty-six unlabelled icons in one grid
@@ -698,28 +704,7 @@ function addFieldToSpecificWell(v, well, payload) {
 function renderWellPills(v, wellKey) { renderWellItems(v, wellKey); }
 
 // ── Format / Analytics / Interactions ──────────────────────────────────────
-function renderFormatTab(body, v) {
-  const inherit = reportTheme.font && typeof lmFontById === 'function' && lmFontById(reportTheme.font)
-    ? 'Report font (' + lmFontById(reportTheme.font).label + ')' : 'Report font (default)';
-  body.innerHTML = `<div class="rpt-props-section rpt-font-section">
-      <div class="pbi-well-label"><span>Font</span></div>
-      ${reportFontSelectHtml('rptVisualFont', v.font || '', inherit)}
-    </div><div id="fmtSections"></div>`;
-  const fsel = document.getElementById('rptVisualFont');
-  if (fsel) fsel.addEventListener('change', () => {
-    fsel.style.fontFamily = fsel.value ? lmFontStack(fsel.value) : '';
-    setVisualFont(v, fsel.value);
-  });
-  if (typeof renderFormatSections !== 'function') return;
-  const ctx = {
-    cfg: v.viz,
-    redraw: () => renderOneVisual(v),
-    rerender: () => renderFormatSections(ctx),
-    seriesSource: computeTileChartData(v, tileSourceRows(v).rows),
-    chartType: v.type === 'card' ? 'kpi' : v.type,
-  };
-  renderFormatSections(ctx);
-}
+// renderFormatTab lives in report-format-pane.js (loaded after this file).
 
 function renderAnalyticsTab(body, v) {
   body.innerHTML = `<div class="rpt-props-section">

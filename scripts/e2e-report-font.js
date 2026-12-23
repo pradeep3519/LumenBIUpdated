@@ -76,6 +76,9 @@ const check = (label, cond, detail) => {
 
   console.log('\nPer-visual override\n');
   await page.evaluate(id => { selectedVisualIds = [id]; applyCanvasSelection(); switchReportPropsTab('format'); }, ids.card);
+  // The visual's font is under Format > General > Font (Power BI layout).
+  await page.click('[data-rfp-sub="general"]');
+  await page.click('.rfp-card[data-rfp-card="g:font"] .rfp-head');
   await page.waitForSelector('#rptVisualFont');
   const inheritLabel = await page.evaluate(() => document.querySelector('#rptVisualFont option[value=""]').textContent);
   check('Format offers a font, defaulting to the report font by name', /Report font \(IBM Plex Sans\)/.test(inheritLabel), inheritLabel);

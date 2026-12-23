@@ -144,6 +144,15 @@ gets implemented. It applies to every phase after Phase 0.
   visual moves. Zoom fits the sheet (`lmContentExtent` in `canvas-zoom.js`),
   inside a 24px gutter. In tests, drop on `#reportCanvas` and divide screen
   offsets by `lmCanvasZoom`.
+- **The Report Format tab is `report-format-pane.js` (2026-12-23)**, Power
+  BI layout: Visual | General sub-tabs, a search box that covers both, and
+  collapsible cards. A section whose first control is a `*.show` toggle gets
+  that switch in its header. Visual offers every section of
+  `formatSectionsAll(type)` (the Pivot Builder keeps its Basic/All level);
+  General holds title, font (`#rptVisualFont`) and size and position. The
+  controls are `buildFmtControl` from viz-pane.js, so add a setting there,
+  not here. The type gallery is shown on Build only, or when nothing is
+  selected.
 - **The Report rail is one 300px column (S1).** Visualizations and Filters
   are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
   (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of

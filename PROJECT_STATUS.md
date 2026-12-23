@@ -32,6 +32,7 @@ from "Next action".
 
 ## Completed on this branch
 
+- Report Format tab in Power BI layout: Visual / General, search, collapsible cards with header switches, every section the chart supports (it showed four before), size and position. Type gallery on Build only (2026-12-23). Test: `e2e-report-format.js`.
 - Report page is a white 16:9 sheet (1280 x 720) centred on grey, with View > Page size (16:9, 4:3, Letter, long page, custom). Visuals stay on the page; older reports keep their layout (2026-12-22). Test: `e2e-report-page.js`.
 - Report canvas fits its width when side panels open or close (Auto zoom, 2026-12-22).
 - Report ribbon in Power BI style: Home / Insert / View tabs, large labelled buttons, collapse with Ctrl+F1, remembered per person (2026-12-22). Test: `e2e-ribbon-tabs.js`.
