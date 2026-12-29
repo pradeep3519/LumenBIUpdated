@@ -39,12 +39,12 @@ const railState = page => page.evaluate(() => {
   const badge = document.getElementById('railFilterCount');
   return {
     tab: rail.dataset.tab,
-    selected: [...document.querySelectorAll('.pbi-rail-tab[aria-selected="true"]')].map(t => t.dataset.railTab),
+    selected: [...document.querySelectorAll('#rptToolStrip .lm-tool.on')].map(t => t.dataset.tool),
     viz: vis('paneViz'), filters: vis('paneFilters'), fields: vis('paneFields'),
     fieldsH: Math.round(document.getElementById('paneFields').getBoundingClientRect().height),
     railW: Math.round(rail.getBoundingClientRect().width),
     railH: rail.clientHeight,
-    tabsH: rail.querySelector('.pbi-rail-tabs').offsetHeight,
+    tabsH: rail.querySelector('.pbi-rail-head').offsetHeight,
     badge: badge.hidden ? null : badge.textContent,
     collapsed: rail.classList.contains('collapsed'),
   };
@@ -64,22 +64,24 @@ const railState = page => page.evaluate(() => {
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
   await openReport(page);
 
-  console.log('\nTabs\n');
+  console.log('\nIcon strip\n');
   let s = await railState(page);
-  check('the rail is one 300px column', s.railW === 300, s.railW);
-  check('Visualizations is in front by default', s.tab === 'paneViz' && s.viz && !s.filters, s);
+  check('the pane is one 304px column', s.railW === 304, s.railW);
+  check('Build is in front by default', s.tab === 'paneViz' && s.viz && !s.filters, s);
   check('Fields is visible with it', s.fields);
+  check('...and the strip says Build is open', JSON.stringify(s.selected) === '["build"]', s.selected);
 
-  await page.click('.pbi-rail-tab[data-rail-tab="paneFilters"]');
+  await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
   s = await railState(page);
-  check('the Filters tab brings Filters to the front', s.filters && !s.viz, s);
+  check('the Filters tool brings Filters to the front', s.filters && !s.viz, s);
   check('...Fields is still visible', s.fields);
-  check('...and the tab says it is selected', JSON.stringify(s.selected) === '["paneFilters"]', s.selected);
+  check('...and the strip says Filters is open', JSON.stringify(s.selected) === '["filters"]', s.selected);
 
-  await page.focus('.pbi-rail-tab[data-rail-tab="paneFilters"]');
-  await page.keyboard.press('ArrowLeft');
+  await page.focus('#rptToolStrip .lm-tool[data-tool="filters"]');
+  await page.keyboard.press('ArrowDown');
+  check('arrow keys move along the strip', await page.evaluate(() => document.activeElement && document.activeElement.dataset.tool) === 'fields');
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
   s = await railState(page);
-  check('arrow keys move between tabs', s.tab === 'paneViz' && s.viz, s.tab);
 
   console.log('\nActive filter count\n');
   check('no badge while no filter is active', s.badge === null, s.badge);
@@ -92,8 +94,11 @@ const railState = page => page.evaluate(() => {
   });
   await page.waitForTimeout(300);
   s = await railState(page);
-  check('ticking a filter value shows a count of 1 on the Filters tab', s.badge === '1', { badge: s.badge, value });
-  check('...while Visualizations stays in front', s.tab === 'paneViz');
+  check('ticking a filter value shows a count of 1 on the Filters tool', s.badge === '1', { badge: s.badge, value });
+  check('...while Build stays in front', s.tab === 'paneViz');
+  await page.evaluate(() => lmSetRailCollapsed(true));
+  check('the count stays in view with the pane shut', await page.evaluate(() => !document.getElementById('railFilterCount').hidden && document.getElementById('railFilterCount').offsetParent !== null));
+  await page.evaluate(() => lmSetRailCollapsed(false));
   await page.evaluate(() => { fltClearAllFilters(); });
   await page.waitForTimeout(300);
   s = await railState(page);
@@ -102,10 +107,10 @@ const railState = page => page.evaluate(() => {
   console.log('\nDragging a field to Filters\n');
   const fieldRow = '#rptFieldsTree [draggable="true"]';
   await page.waitForSelector(fieldRow);
-  await page.dragAndDrop(fieldRow, '.pbi-rail-tab[data-rail-tab="paneFilters"]');
+  await page.dragAndDrop(fieldRow, '#rptToolStrip .lm-tool[data-tool="filters"]');
   await page.waitForTimeout(500);
   s = await railState(page);
-  check('dropping a field on the Filters tab opens Filters', s.tab === 'paneFilters' && s.filters, s.tab);
+  check('dropping a field on the Filters tool opens Filters', s.tab === 'paneFilters' && s.filters, s.tab);
   const zones = await page.$$('#fltScopes .flt-dropzone');
   // Second zone is "Filters on this page" (the visual scope shows a note when nothing is selected).
   const pageFields = () => page.evaluate(() => new Set([...Object.keys(fltScopeState('page').values), ...Object.keys(fltScopeState('page').meta)]).size);
@@ -159,7 +164,7 @@ const railState = page => page.evaluate(() => {
   console.log('\nRibbon commands\n');
   await page.evaluate(() => { lmSetRailCollapsed(true); lmRevealPane('paneViz'); });
   s = await railState(page);
-  check('Visualizations on the ribbon unfolds the rail and opens that tab', !s.collapsed && s.tab === 'paneViz', s);
+  check('Visualizations on the ribbon opens the pane at Build', !s.collapsed && s.tab === 'paneViz', s);
   await page.evaluate(() => lmRevealPane('paneFilters'));
   s = await railState(page);
   check('Filters on the ribbon opens the Filters tab', s.tab === 'paneFilters' && s.filters);
@@ -189,10 +194,17 @@ const railState = page => page.evaluate(() => {
   const drawer = await page.evaluate(() => ({
     open: document.getElementById('pbiRail').classList.contains('open'),
     collapseBtn: getComputedStyle(document.getElementById('railCollapseBtn')).display,
-    tabs: getComputedStyle(document.querySelector('.pbi-rail-tabs')).display,
+    pinBtn: getComputedStyle(document.getElementById('railPinBtn')).display,
+    head: getComputedStyle(document.querySelector('.pbi-rail-head')).display,
   }));
-  check('the drawer opens with tabs and Fields showing, even if the rail was collapsed', drawer.open && drawer.tabs !== 'none' && s.fields && s.viz, { drawer, s });
-  check('...and has no collapse button (the drawer closes instead)', drawer.collapseBtn === 'none', drawer.collapseBtn);
+  check('the drawer opens with its head and Fields showing, even if the pane was closed', drawer.open && drawer.head !== 'none' && s.fields && s.viz, { drawer, s });
+  check('...with no pin (a drawer cannot dock)', drawer.pinBtn === 'none', drawer.pinBtn);
+  await page.click('#railCollapseBtn');
+  await page.waitForTimeout(400);
+  check('...and its close button shuts the drawer', await page.evaluate(() => !document.getElementById('pbiRail').classList.contains('open')));
+  await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
+  await page.waitForTimeout(400);
+  check('a strip tool opens the drawer at that tool', await page.evaluate(() => document.getElementById('pbiRail').classList.contains('open') && document.getElementById('pbiRail').dataset.tab === 'paneFilters'));
   await page.evaluate(() => lmSetRailCollapsed(false));
 
   check('no uncaught page errors', errors.length === 0, errors);

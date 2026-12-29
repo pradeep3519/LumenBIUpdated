@@ -275,16 +275,13 @@ const RPT_MODE_LABELS = {
 function switchReportPropsTab(tab) {
   reportPropsTab = tab;
   document.querySelectorAll('#rptVizMode button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  const label = document.getElementById('rptVizModeLabel');
-  if (label) label.textContent = RPT_MODE_LABELS[tab] || 'Build visual';
+  if (typeof lmSyncToolStrip === 'function') lmSyncToolStrip();
   renderPropertiesPanel();
 }
 
-function wireVizModeTabs() {
-  document.querySelectorAll('#rptVizMode button').forEach(b => {
-    b.addEventListener('click', () => switchReportPropsTab(b.dataset.tab));
-  });
-}
+// The mode buttons now live in the icon strip (#rptToolStrip), which
+// lumen-shell.js wires: a click there opens the pane as well as switching.
+function wireVizModeTabs() {}
 
 // The gallery is the only visual picker now. It sits above the wells and is
 // live whether or not something is selected: with a selection it retypes that
@@ -312,6 +309,10 @@ function reportGalleryTypes() {
   return out;
 }
 
+// The visuals the compact gallery shows, most reached-for first.
+const RPT_COMMON_VISUALS = ['table', 'matrix', 'card', 'column', 'bar', 'stackedColumn', 'line',
+  'area', 'pie', 'donut', 'scatter', 'combo', 'slicer', 'treemap'];
+
 function renderReportVizGallery() {
   const host = document.getElementById('rptVizGallery');
   if (!host) return;
@@ -338,7 +339,30 @@ function renderReportVizGallery() {
   const groups = order.filter(g => byGroup.has(g))
     .concat([...byGroup.keys()].filter(g => order.indexOf(g) === -1));
 
-  host.innerHTML = groups.map(g => {
+  // Compact by default: the visuals people reach for, plus the selected
+  // visual's own type if it is not one of them. "All visuals" opens the
+  // grouped gallery; the choice is remembered.
+  const chipHtml = t => {
+    const implemented = IMPLEMENTED_VISUAL_TYPES.has(t.id);
+    return `<div class="viz-chip ${v && t.id === v.type ? 'active' : ''} ${implemented ? '' : 'unimplemented'}"
+        title="${escAttr(t.name)}${implemented ? '' : ' \u2014 no renderer: this one needs data the model does not have'}"
+        data-report-viz-type="${escAttr(t.id)}" role="button" tabindex="0" aria-label="${escAttr(t.name)}">
+        <svg viewBox="0 0 24 24"><path d="${t.icon}"></path></svg>
+      </div>`;
+  };
+  let expanded = false;
+  try { expanded = localStorage.getItem('rptGalleryAll') === '1'; } catch (e) { /* private mode */ }
+  const toggleHtml = `<div class="rpt-gallery-more"><span>${expanded ? 'All visuals' : 'Common visuals'}</span>`
+    + `<button type="button" id="rptGalleryToggle" class="${expanded ? 'open' : ''}" aria-expanded="${expanded}">`
+    + `${expanded ? 'Fewer' : 'All visuals (' + types.length + ')'}${typeof icon === 'function' ? icon('chevron-down') : ''}</button></div>`;
+  if (!expanded) {
+    const common = RPT_COMMON_VISUALS.map(id => types.find(t => t.id === id)).filter(Boolean);
+    if (v && !common.some(t => t.id === v.type)) {
+      const own = types.find(t => t.id === v.type);
+      if (own) common.push(own);
+    }
+    host.innerHTML = toggleHtml + `<div class="viz-gallery-row">${common.map(chipHtml).join('')}</div>`;
+  } else host.innerHTML = toggleHtml + groups.map(g => {
     const chips = byGroup.get(g).map(t => {
       const implemented = IMPLEMENTED_VISUAL_TYPES.has(t.id);
       return `<div class="viz-chip ${v && t.id === v.type ? 'active' : ''} ${implemented ? '' : 'unimplemented'}"
@@ -357,7 +381,13 @@ function renderReportVizGallery() {
       : 'Click a visual type to add it';
   }
 
+  const tog = host.querySelector('#rptGalleryToggle');
+  if (tog) tog.addEventListener('click', () => {
+    try { localStorage.setItem('rptGalleryAll', expanded ? '0' : '1'); } catch (e) { /* private mode */ }
+    renderReportVizGallery();
+  });
   host.querySelectorAll('[data-report-viz-type]').forEach(chip => {
+    chip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chip.click(); } });
     chip.addEventListener('click', () => {
       const nextType = chip.dataset.reportVizType;
       const sel = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;

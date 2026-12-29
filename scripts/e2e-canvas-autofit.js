@@ -63,14 +63,31 @@ const check = (label, cond, detail) => {
   const withRail = s.zoom;
 
   console.log('\nOpening and closing panes\n');
+  // The tools pane floats over the canvas by default (2026-12-29), so opening
+  // or closing it must not move the page at all.
   await page.click('#railCollapseBtn');
   await page.waitForTimeout(500);
   s = await st();
-  check('collapsing the right pane gives the page the room back (it grows)', s.zoom > withRail && s.overflowX <= 1, { before: withRail, s });
-  await page.click('#railExpandBtn');
+  check('closing the floating pane leaves the page where it is', Math.abs(s.zoom - withRail) < 0.005, { before: withRail, s });
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
   await page.waitForTimeout(500);
+  check('...and so does opening it', Math.abs((await st()).zoom - withRail) < 0.005);
+  // Pinned, it docks beside the canvas, so the page refits around it.
+  await page.click('#railPinBtn');
+  await page.waitForTimeout(600);
   s = await st();
-  check('expanding it again shrinks the page to fit, nothing hidden behind it', Math.abs(s.zoom - withRail) < 0.01 && s.visRight <= s.wrapRight, s);
+  const pinnedZoom = s.zoom;
+  check('pinning it shrinks the page to fit beside it, nothing hidden behind it', s.zoom < withRail && s.visRight <= s.wrapRight && s.overflowX <= 1, s);
+  await page.click('#railCollapseBtn');
+  await page.waitForTimeout(600);
+  s = await st();
+  check('closing a pinned pane gives the page the room back (it grows)', s.zoom > pinnedZoom && s.overflowX <= 1, { pinnedZoom, s });
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+  await page.waitForTimeout(600);
+  s = await st();
+  check('opening it again shrinks the page to fit, nothing hidden behind it', Math.abs(s.zoom - pinnedZoom) < 0.01 && s.visRight <= s.wrapRight, s);
+  await page.click('#railPinBtn');            // back to floating for the checks below
+  await page.waitForTimeout(600);
   await page.evaluate(() => { if (typeof lmToggleSidebar === 'function') lmToggleSidebar(); });
   await page.waitForTimeout(600);
   s = await st();

@@ -493,7 +493,7 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 300px;
+  width: 304px;
   background: var(--surface);
   border-left: 1px solid var(--border);
   min-height: 0;
@@ -501,35 +501,6 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
   --rail-fields-h: 42%;
 }
 
-/* Tabs: Visualizations | Filters, plus the collapse button. */
-.pbi-rail-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  padding: 0 6px 0 4px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.pbi-rail-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 8px 9px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.pbi-rail-tab:hover { color: var(--text); }
-.pbi-rail-tab.active { color: var(--text); border-bottom-color: var(--accent); }
-.pbi-rail-tab.drag-over { color: var(--accent); }
-.pbi-rail-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pbi-rail-count {
   min-width: 16px;
   padding: 0 4px;
@@ -541,8 +512,7 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
   line-height: 16px;
   text-align: center;
 }
-.pbi-rail-collapse { margin-left: auto; align-self: center; }
-.pbi-rail-collapse svg, .pbi-rail-strip svg { width: 14px; height: 14px; }
+.pbi-rail-head .pbi-icon-btn svg { width: 15px; height: 15px; }
 
 .pbi-pane {
   display: flex;
@@ -580,33 +550,7 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
 
 .pbi-pane-fields { flex: 0 0 var(--rail-fields-h); min-height: 120px; }
 
-/* Collapsed: the whole rail becomes a 30px strip, names written sideways. */
-.pbi-rail-strip { display: none; }
-body:not(.drawer-mode) .pbi-rail.collapsed { width: 30px; }
-/* body:not(.drawer-mode): in the drawer (below 1280px) the rail opens and
-   closes as a whole, so a saved collapse is ignored there. */
-body:not(.drawer-mode) .pbi-rail.collapsed > :not(.pbi-rail-strip) { display: none; }
-body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0 0;
-  background: transparent;
-  border: none;
-  font: inherit;
-  cursor: pointer;
-  color: var(--muted);
-}
-body:not(.drawer-mode) .pbi-rail.collapsed > .pbi-rail-strip:hover { color: var(--accent); background: var(--surface2); }
-.pbi-rail-strip span {
-  writing-mode: vertical-rl;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .3px;
-  white-space: nowrap;
-}
+
 
 .pbi-pane-head {
   display: flex;
@@ -1779,3 +1723,187 @@ body.rpt-dragging-field #pivotViewWrap .rpt-canvas-wrap { box-shadow: inset 0 0 
 .pbi-hier-row .fr-icon { width: 12px; display: inline-flex; color: var(--primary, var(--accent)); }
 .pbi-hier-row .fr-name { font-weight: 500; }
 .pbi-hier-row .fr-sub { margin-left: 6px; font-weight: 400; font-size: 10px; color: var(--muted); font-family: var(--font-mono); }
+
+
+/* ══ Report tools: icon strip + sliding pane (2026-12-29) ═════════════════
+   The strip is always there on the right edge. The pane slides out over the
+   canvas from it (floating) or, pinned, docks beside the canvas as before.
+   Closed, a floating pane is only hidden, so it can slide; a pinned one is
+   taken out of the layout, so the canvas gets the width back. */
+.rpt-app { position: relative; }
+
+.lm-tool-strip {
+  flex: 0 0 56px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  padding: 8px 4px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  z-index: 42;
+}
+.lm-tool-group { display: flex; flex-direction: column; gap: 2px; }
+.lm-tool-sep { height: 1px; background: var(--border); margin: 6px 8px; }
+.lm-tool {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 7px 0 6px;
+  background: transparent; border: 0; border-radius: var(--radius-md, 3px);
+  color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 10px; font-weight: 500; letter-spacing: .1px;
+}
+.lm-tool svg { width: 19px; height: 19px; }
+.lm-tool:hover { color: var(--text); background: var(--surface2); }
+.lm-tool:focus-visible { outline: 2px solid var(--primary, var(--accent)); outline-offset: -2px; }
+.lm-tool.on { color: var(--primary, var(--accent)); background: color-mix(in oklch, var(--primary, var(--accent)) 11%, transparent); }
+.lm-tool.on::before {
+  content: ""; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 2px 2px 0; background: var(--primary, var(--accent));
+}
+.lm-tool.drag-over { color: var(--primary, var(--accent)); outline: 1px dashed var(--primary, var(--accent)); }
+.lm-tool .pbi-rail-count { position: absolute; top: 3px; right: 6px; min-width: 15px; line-height: 15px; font-size: 9px; }
+
+/* Pane head: what is open, pin, close. */
+.pbi-rail-head {
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 6px 0 14px; min-height: 42px;
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.pbi-rail-title { flex: 1; font-size: 13px; font-weight: 600; color: var(--text); font-family: var(--font-display, inherit); letter-spacing: -.1px; }
+.pbi-rail-pin.on { color: var(--primary, var(--accent)); background: color-mix(in oklch, var(--primary, var(--accent)) 11%, transparent); }
+
+/* Floating (not pinned): over the canvas, next to the strip. */
+/* It stops above the page bar, so page tabs and zoom stay usable. */
+body:not(.drawer-mode) .pbi-rail:not(.pinned) {
+  position: absolute; top: 0; bottom: 32px; right: 56px; z-index: 41;
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  box-shadow: -10px 0 28px -12px oklch(25% .02 265 / .32);
+  transition: transform .18s ease, opacity .18s ease, visibility 0s linear 0s;
+}
+body:not(.drawer-mode) .pbi-rail:not(.pinned).collapsed {
+  transform: translateX(14px); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform .16s ease, opacity .16s ease, visibility 0s linear .16s;
+}
+/* Pinned and shut: out of the layout. */
+body:not(.drawer-mode) .pbi-rail.pinned.collapsed { display: none; }
+
+/* Below 1280px the pane is a drawer (shell.js); it opens beside the strip. */
+.drawer-mode .pbi-rail { right: 56px !important; }
+/* Shut, it goes past the strip too, fully off-screen. */
+.drawer-mode .pbi-rail:not(.open) { transform: translateX(calc(100% + 60px)) !important; }
+.drawer-mode .pbi-rail-pin { display: none; }
+
+.rpt-preview-mode .lm-tool-strip, .lm-viewer-mode .lm-tool-strip { display: none; }
+
+@keyframes lm-flash { 0% { box-shadow: inset 0 0 0 2px var(--primary, var(--accent)); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+.lm-flash { animation: lm-flash .8s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  body:not(.drawer-mode) .pbi-rail:not(.pinned), body:not(.drawer-mode) .pbi-rail:not(.pinned).collapsed { transition: none; }
+  .lm-flash { animation: none; }
+}
+
+/* Compact gallery: the common visuals, and an "All visuals" toggle. */
+.rpt-gallery-more {
+  grid-column: 1 / -1; flex: 0 0 100%; width: 100%;
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 4px 0 2px; font-size: 11px; color: var(--muted);
+}
+.rpt-gallery-more button {
+  background: none; border: 0; padding: 2px 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--primary, var(--accent)); display: inline-flex; align-items: center; gap: 3px;
+}
+.rpt-gallery-more button svg { width: 12px; height: 12px; transition: transform .12s; }
+.rpt-gallery-more button.open svg { transform: rotate(180deg); }
+
+/* ══ Filters pane, redesigned (2026-12-29) ════════════════════════════════
+   Cards that read as filters: the field and, under it, what it keeps ("is
+   Credit"), a coloured edge when it is narrowing anything, and clear and
+   remove on the card. Scopes get an icon and a count. */
+.flt-pane-head { padding: 10px 12px 8px !important; border-bottom: 0 !important; }
+.flt-pane-count { font-size: 12px !important; font-weight: 500 !important; color: var(--muted) !important; }
+.flt-clear-all { font-size: 11px; }
+#paneFilters .pbi-pane-body { padding-top: 0; }
+
+.flt-scope { margin: 0 0 14px; }
+.flt-scope-head {
+  display: flex !important; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 0 0 6px !important; margin: 0 0 6px !important; border-bottom: 1px solid var(--border) !important;
+  font-size: 11px !important; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--muted);
+}
+.flt-scope-head .fs-icon { display: inline-flex; color: var(--muted); order: -1; font-style: normal; }
+.flt-scope-head .fs-count {
+  min-width: 16px; padding: 0 4px; line-height: 16px; text-align: center; border-radius: var(--radius-sm, 2px);
+  background: var(--primary, var(--accent)); color: var(--accent-fg, #fff); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0;
+}
+.flt-scope-head .fs-hint { flex-basis: 100%; margin: 0 !important; font-size: 10px !important; font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+.flt-dropzone {
+  display: flex !important; align-items: center; gap: 6px; justify-content: flex-start !important;
+  padding: 7px 10px !important; min-height: 0 !important;
+  background: transparent !important; border: 1px dashed color-mix(in oklch, var(--border) 100%, var(--muted) 25%) !important;
+  border-radius: var(--radius-md, 3px) !important;
+  font-size: 12px !important; color: var(--muted) !important; cursor: pointer; text-align: left !important;
+}
+.flt-dropzone svg { color: var(--primary, var(--accent)); flex: none; }
+.flt-dropzone span:first-of-type { color: var(--text); font-weight: 500; }
+.flt-dropzone .fd-or { font-size: 11px; margin-left: auto; }
+.flt-dropzone:hover, .flt-dropzone:focus-visible { border-color: var(--primary, var(--accent)) !important; outline: none; background: color-mix(in oklch, var(--primary, var(--accent)) 5%, transparent) !important; }
+.flt-dropzone.flt-dropzone-off { cursor: default; border-style: dotted !important; font-size: 11px !important; }
+.flt-dropzone.flt-dropzone-off:hover { border-color: inherit !important; background: transparent !important; }
+
+.flt-card {
+  position: relative; margin: 0 0 6px !important; overflow: hidden;
+  background: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-md, 3px) !important;
+  transition: border-color .12s, box-shadow .12s;
+}
+.flt-card:hover { border-color: color-mix(in oklch, var(--border) 60%, var(--muted)) !important; }
+.flt-card.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--primary, var(--accent)); }
+.flt-card.open { box-shadow: 0 2px 10px -4px oklch(25% .02 265 / .18); }
+.flt-card-head {
+  display: flex !important; align-items: center; gap: 6px; padding: 7px 6px 7px 10px !important;
+  background: transparent !important; cursor: pointer; font-size: 12px !important;
+}
+.flt-card-head:focus-visible { outline: 2px solid var(--primary, var(--accent)); outline-offset: -2px; }
+.flt-card-head .fc-caret { display: inline-flex; width: auto !important; color: var(--muted); transform: rotate(-90deg); transition: transform .12s; }
+.flt-card.open .flt-card-head .fc-caret { transform: none; }
+.flt-card-head .fc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.flt-card-head .fc-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flt-card-head .fc-say { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flt-card.active .fc-say { color: var(--primary, var(--accent)); font-weight: 500; }
+.flt-card-head .fc-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  background: none; border: 0; border-radius: var(--radius-sm, 2px); color: var(--muted); cursor: pointer; opacity: 0;
+}
+.flt-card:hover .fc-btn, .flt-card-head:focus-within .fc-btn, .flt-card.open .fc-btn { opacity: 1; }
+.flt-card-head .fc-btn:hover { background: var(--surface2); color: var(--text); }
+.flt-card-head .fc-remove:hover { color: var(--danger, var(--destructive)); }
+.flt-card-summary { display: none !important; }
+.flt-card-body { padding: 4px 10px 10px !important; border-top: 0 !important; background: transparent !important; }
+
+.flt-mode {
+  display: flex; padding: 2px; margin: 0 0 8px; gap: 2px;
+  background: var(--surface2); border-radius: var(--radius-md, 3px);
+}
+.flt-mode button {
+  flex: 1; padding: 4px 0; border: 0; background: transparent; border-radius: var(--radius-sm, 2px);
+  font: inherit; font-size: 11px; font-weight: 500; color: var(--muted); cursor: pointer;
+}
+.flt-mode button:hover { color: var(--text); }
+.flt-mode button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(25% .02 265 / .15); }
+.flt-value-search { margin-bottom: 6px !important; }
+.flt-values { max-height: 200px !important; border: 1px solid var(--border); border-radius: var(--radius-sm, 2px); padding: 2px 0; }
+.flt-value-row { padding: 4px 8px !important; font-size: 12px; }
+.flt-value-row input { accent-color: var(--primary, var(--accent)); }
+
+/* Fields: fold it down to its title to give the tool above the height. */
+.pbi-fields-fold {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  background: none; border: 0; padding: 2px 4px; cursor: pointer; font: inherit; font-size: 11px; color: var(--muted);
+  border-radius: var(--radius-sm, 2px);
+}
+.pbi-fields-fold:hover { color: var(--text); background: var(--surface2); }
+.pbi-fields-fold svg { width: 13px; height: 13px; transition: transform .12s; }
+.pbi-rail.fields-folded .pbi-fields-fold svg { transform: rotate(180deg); }
+#paneFields .pbi-pane-head { display: flex; align-items: center; cursor: pointer; }
+.pbi-rail.fields-folded .pbi-pane-fields { flex: 0 0 auto !important; min-height: 0 !important; }
+.pbi-rail.fields-folded .pbi-pane-fields .pbi-pane-body,
+.pbi-rail.fields-folded .pbi-rail-split { display: none; }

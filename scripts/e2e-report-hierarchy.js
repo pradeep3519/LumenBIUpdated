@@ -102,7 +102,9 @@ const check = (label, cond, detail) => {
   check('dropping on a visual adds every level to its category well', JSON.stringify(v.rows) === JSON.stringify([ctx.outer, ctx.inner]), v);
 
   const count = await page.evaluate(() => currentPage().visuals.length);
-  await row('Drill path').dragTo(page.locator('#reportCanvas'), { targetPosition: { x: 40, y: 330 } });
+  // Below the chart (which ends at y 380 on the page), in empty space.
+  const emptyY = await page.evaluate(() => Math.round(420 * lmCanvasZoom));
+  await row('Drill path').dragTo(page.locator('#reportCanvas'), { targetPosition: { x: 40, y: emptyY } });
   const made = await page.evaluate(n => { const p = currentPage(); return p.visuals.length > n ? { type: p.visuals[n].type, rows: p.visuals[n].rows } : null; }, count);
   check('dropping on the empty page makes a table of all its levels', made && made.type === 'table' && JSON.stringify(made.rows) === JSON.stringify([ctx.outer, ctx.inner]), made);
 

@@ -36,7 +36,10 @@ const near = (a, b, tol = 2) => Math.abs(a - b) <= tol;
   await page.fill('#password', PASS);
   await Promise.all([page.waitForURL(u => !String(u).includes('login'), { timeout: 20000 }), page.click('button[type=submit]')]);
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
-  await page.evaluate(() => { localStorage.removeItem('lmZoomPref'); lmGoto('report'); newReport({ quiet: true }); lmSetZoomMode('auto'); renderReportCanvas(); });
+  // Pinned: these checks are about the page beside a docked pane, and the
+  // floating one would cover the visuals they drag (e2e-report-rail.js
+  // covers floating).
+  await page.evaluate(() => { localStorage.removeItem('lmZoomPref'); lmGoto('report'); lmSetRailPinned(true); lmSetRailCollapsed(false); newReport({ quiet: true }); lmSetZoomMode('auto'); renderReportCanvas(); });
   await page.waitForTimeout(700);
 
   const geom = () => page.evaluate(() => {
@@ -142,7 +145,7 @@ const near = (a, b, tol = 2) => Math.abs(a - b) <= tol;
   await page.evaluate(() => setReportMode('edit'));
 
   check('no uncaught page errors', errors.length === 0, errors);
-  await page.evaluate(() => { markWorkspaceSaved(); newReport({ quiet: true }); });
+  await page.evaluate(() => { markWorkspaceSaved(); newReport({ quiet: true }); lmSetRailPinned(false); });
   await browser.close();
   console.log(fails ? `\n${fails} FAILURE${fails > 1 ? 'S' : ''}` : '\nAll browser checks passed.');
   process.exit(fails ? 1 : 0);

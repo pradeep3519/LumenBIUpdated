@@ -16,10 +16,11 @@ let reportAdvFilters = {};       // field -> meta, report scope
 const fltOpenCards = new Set();  // scope:field keys whose card is expanded
 
 const FLT_SCOPES = [
-  { key: 'visual', title: 'Filters on this visual', hint: 'this visual only' },
-  { key: 'page',   title: 'Filters on this page',   hint: 'every visual on the page' },
-  { key: 'report', title: 'Filters on all pages',   hint: 'the whole report' },
+  { key: 'visual', title: 'Filters on this visual', hint: 'this visual only', icon: 'bar-chart' },
+  { key: 'page',   title: 'Filters on this page',   hint: 'every visual on the page', icon: 'file-text' },
+  { key: 'report', title: 'Filters on all pages',   hint: 'the whole report', icon: 'layout-grid' },
 ];
+const fltIcon = (name, size) => (typeof icon === 'function' ? icon(name, { size: size || 13 }) : '');
 
 // Text and numeric fields want genuinely different conditions; offering
 // "is greater than" on a fund name is how you get filters nobody trusts.
@@ -127,23 +128,30 @@ function renderFiltersPane() {
     const section = document.createElement('div');
     section.className = 'flt-scope';
 
+    const allNames = state ? [...new Set([...Object.keys(state.values), ...Object.keys(state.meta)])] : [];
+    const activeN = state ? allNames.filter(f => fltIsActive(state.values, state.meta, f)).length : 0;
     const head = document.createElement('div');
     head.className = 'flt-scope-head';
-    head.innerHTML = `<span>${escHtml(scope.title)}</span><span class="fs-hint">${escHtml(scope.hint)}</span>`;
+    head.title = 'Applies to ' + scope.hint;
+    // The first span is the title on its own (tests and screen readers read it).
+    head.innerHTML = `<span>${escHtml(scope.title)}</span>`
+      + (activeN ? `<span class="fs-count" title="${activeN} narrowing">${activeN}</span>` : '')
+      + `<span class="fs-hint">${escHtml(scope.hint)}</span>`;
+    head.insertAdjacentHTML('beforeend', `<i class="fs-icon" aria-hidden="true">${fltIcon(scope.icon)}</i>`);  // shown first by CSS order
     section.appendChild(head);
 
     if (!state) {
       const note = document.createElement('div');
-      note.className = 'flt-dropzone';
+      note.className = 'flt-dropzone flt-dropzone-off';
       note.textContent = scope.key === 'visual'
-        ? 'Select one visual to filter it'
+        ? 'Select one visual to filter just that visual'
         : 'No page open';
       section.appendChild(note);
       host.appendChild(section);
       return;
     }
 
-    const fieldNames = [...new Set([...Object.keys(state.values), ...Object.keys(state.meta)])]
+    const fieldNames = allNames
       .filter(f => !q || f.toLowerCase().includes(q))
       .sort();
 
@@ -151,7 +159,10 @@ function renderFiltersPane() {
 
     const drop = document.createElement('div');
     drop.className = 'flt-dropzone';
-    drop.textContent = 'Drop a field here';
+    drop.setAttribute('role', 'button');
+    drop.tabIndex = 0;
+    drop.innerHTML = `${fltIcon('plus', 12)}<span>Add a field</span><span class="fd-or">or drop one here</span>`;
+    drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fltOpenFieldPicker(scope.key, drop); } });
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
     drop.addEventListener('drop', e => {
@@ -177,30 +188,48 @@ function fltCardEl(scope, state, field) {
   const key = scope.key + ':' + field;
   const open = fltOpenCards.has(key);
   const active = fltIsActive(state.values, state.meta, field);
+  const mode = (state.meta[field] && state.meta[field].mode) || 'basic';
 
   const card = document.createElement('div');
-  card.className = 'flt-card' + (open ? ' open' : '');
+  card.className = 'flt-card' + (open ? ' open' : '') + (active ? ' active' : '');
 
+  // Head: field, and what it keeps in a sentence ("is Credit"), so a closed
+  // card still says what it does. Clear empties it; remove takes it off.
   const head = document.createElement('div');
   head.className = 'flt-card-head';
-  head.innerHTML = `<span class="fc-caret">▶</span>`
-    + `<span class="fc-name">${escHtml(field)}</span>`
-    + (active ? '' : '<span class="fc-off" title="Not narrowing anything yet" style="font-size:9px;color:var(--muted);">all</span>')
-    + `<span class="fc-remove" title="Remove this filter">×</span>`;
-  head.addEventListener('click', e => {
-    if (e.target.classList.contains('fc-remove')) {
-      e.stopPropagation();
-      fltRemoveField(scope.key, field);
-      return;
-    }
+  head.setAttribute('role', 'button');
+  head.tabIndex = 0;
+  head.setAttribute('aria-expanded', String(open));
+  const say = fltSummary(state, field);
+  const verb = mode === 'topn' ? '' : (mode === 'advanced' ? '' : 'is ');
+  head.innerHTML = `<span class="fc-caret" aria-hidden="true">${fltIcon('chevron-down', 13)}</span>`
+    + `<span class="fc-text"><span class="fc-name">${escHtml(field)}</span>`
+    + `<span class="fc-say">${active ? escHtml(verb + say) : 'is (All)'}</span></span>`
+    + (active ? `<button type="button" class="fc-btn fc-clear" title="Clear: show everything again" aria-label="Clear ${escAttr(field)}">${fltIcon('eraser', 13) || 'Clear'}</button>` : '')
+    + `<button type="button" class="fc-btn fc-remove" title="Remove this filter" aria-label="Remove ${escAttr(field)}">${fltIcon('x', 13)}</button>`;
+  const toggle = () => {
     if (open) fltOpenCards.delete(key); else fltOpenCards.add(key);
     renderFiltersPane();
+    const again = document.querySelector(`#fltScopes .flt-card[data-key="${CSS.escape(key)}"] .flt-card-head`);
+    if (again) again.focus();
+  };
+  head.addEventListener('click', e => {
+    if (e.target.closest('.fc-remove')) { e.stopPropagation(); fltRemoveField(scope.key, field); return; }
+    if (e.target.closest('.fc-clear')) { e.stopPropagation(); fltClearField(scope.key, field); return; }
+    toggle();
   });
+  head.addEventListener('keydown', e => {
+    if (e.target !== head) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    if (e.key === 'Delete') { e.preventDefault(); fltRemoveField(scope.key, field); }
+  });
+  card.dataset.key = key;
   card.appendChild(head);
 
+  // Kept for anything reading the summary text on its own.
   const summary = document.createElement('div');
   summary.className = 'flt-card-summary';
-  summary.textContent = fltSummary(state, field);
+  summary.textContent = say;
   card.appendChild(summary);
 
   const body = document.createElement('div');
@@ -211,27 +240,46 @@ function fltCardEl(scope, state, field) {
   return card;
 }
 
+// Clear keeps the card (and its mode) and drops what it was narrowing to.
+function fltClearField(scopeKey, field) {
+  const state = fltScopeState(scopeKey);
+  if (!state) return;
+  const m = state.meta[field];
+  if (!m || m.mode === 'basic') state.values[field] = new Set();
+  else if (m.mode === 'advanced') m.conds = m.conds.map(c => ({ op: '', val: '' }));
+  else if (m.mode === 'topn') m.by = '';
+  fltApply(scopeKey);
+}
+
 function fltRenderCardBody(body, scope, state, field) {
   if (!state.meta[field]) state.meta[field] = fltNewMeta();
   const meta = state.meta[field];
   const numeric = fltIsNumeric(state, field);
 
-  const sel = document.createElement('select');
-  sel.className = 'flt-type-select';
-  [['basic', 'Basic filtering'], ['advanced', 'Advanced filtering'], ['topn', 'Top N']]
-    .forEach(([v2, label]) => {
-      const o = document.createElement('option');
-      o.value = v2; o.textContent = label; o.selected = meta.mode === v2;
-      sel.appendChild(o);
+  // Filter type as a segmented control: three choices, all in view.
+  const seg = document.createElement('div');
+  seg.className = 'flt-mode';
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-label', 'Filter type');
+  [['basic', 'Basic'], ['advanced', 'Advanced'], ['topn', 'Top N']].forEach(([v2, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.dataset.mode = v2;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(meta.mode === v2));
+    b.className = meta.mode === v2 ? 'on' : '';
+    b.addEventListener('click', () => {
+      if (meta.mode === v2) return;
+      meta.mode = v2;
+      // Switching mode must not leave a stale value list narrowing in secret.
+      if (meta.mode !== 'basic') delete state.values[field];
+      else if (!state.values[field]) state.values[field] = new Set();
+      fltApply(scope.key);
     });
-  sel.addEventListener('change', () => {
-    meta.mode = sel.value;
-    // Switching mode must not leave a stale value list narrowing in secret.
-    if (meta.mode !== 'basic') delete state.values[field];
-    else if (!state.values[field]) state.values[field] = new Set();
-    fltApply(scope.key);
+    seg.appendChild(b);
   });
-  body.appendChild(sel);
+  body.appendChild(seg);
 
   if (meta.mode === 'basic') fltRenderBasic(body, scope, state, field);
   else if (meta.mode === 'advanced') fltRenderAdvanced(body, scope, state, field, numeric);
@@ -252,9 +300,9 @@ function fltRenderBasic(body, scope, state, field) {
   }
 
   const search = document.createElement('input');
-  search.className = 'pbi-search';
-  search.placeholder = 'Search';
-  search.style.marginBottom = '5px';
+  search.className = 'pbi-search flt-value-search';
+  search.type = 'search';
+  search.placeholder = 'Search ' + distinct.length.toLocaleString() + ' value' + (distinct.length === 1 ? '' : 's');
   body.appendChild(search);
 
   const list = document.createElement('div');

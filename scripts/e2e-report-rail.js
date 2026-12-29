@@ -59,7 +59,7 @@ const check = (label, cond, detail) => {
   const rail = await page.evaluate(() => {
     const t = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect() : null; };
     return {
-      tabs: [...document.querySelectorAll('.pbi-rail-tab')].map(e => e.childNodes[0].textContent.trim()),
+      tools: [...document.querySelectorAll('#rptToolStrip .lm-tool')].map(e => e.dataset.tool),
       viz: t('paneViz'), fields: t('paneFields'),
       railBox: t('pbiRail'),
       canvas: t('reportCanvas'),
@@ -67,12 +67,12 @@ const check = (label, cond, detail) => {
       oldTabs: !!document.querySelector('.rpt-props-tabs'),
     };
   });
-  check('the rail has Visualizations and Filters tabs',
-    JSON.stringify(rail.tabs) === JSON.stringify(['Visualizations', 'Filters']), JSON.stringify(rail.tabs));
+  check('the icon strip has Build, Format, Analytics, Interact, Filters and Fields',
+    JSON.stringify(rail.tools) === JSON.stringify(['build', 'format', 'analytics', 'interactions', 'filters', 'fields']), JSON.stringify(rail.tools));
   check('Fields sits below the active pane, in the same column',
     rail.viz.height > 0 && rail.fields.height > 0 && rail.fields.y >= rail.viz.y + rail.viz.height - 2 && Math.abs(rail.fields.x - rail.viz.x) < 2,
     JSON.stringify({ viz: rail.viz, fields: rail.fields }));
-  check('the rail is 300px wide', Math.round(rail.railBox.width) === 300, rail.railBox.width);
+  check('the pane is 304px wide', Math.round(rail.railBox.width) === 304, rail.railBox.width);
   check('the old single tabbed properties pane is gone', !rail.oldPane && !rail.oldTabs);
   check('the rail is on the right of the canvas', rail.railBox.x > rail.canvas.x);
 
@@ -95,7 +95,12 @@ const check = (label, cond, detail) => {
 
   console.log('\nGallery retypes in place\n');
   const galleryCount = await page.evaluate(() => document.querySelectorAll('#rptVizGallery .viz-chip').length);
-  check('the gallery is always on screen', galleryCount >= 15, 'chips=' + galleryCount);
+  check('the compact gallery shows the common visuals', galleryCount >= 10 && galleryCount <= 16, 'chips=' + galleryCount);
+  await page.click('#rptGalleryToggle');
+  const allCount = await page.evaluate(() => document.querySelectorAll('#rptVizGallery .viz-chip').length);
+  check('"All visuals" opens the whole gallery', allCount >= 25, 'chips=' + allCount);
+  await page.click('#rptGalleryToggle');
+  check('...and "Fewer" puts it back', await page.evaluate(() => document.querySelectorAll('#rptVizGallery .viz-chip').length) === galleryCount);
   await page.click('#rptVizGallery [data-report-viz-type="column"]');
   await page.waitForTimeout(500);
   const retyped = await page.evaluate(() => ({
@@ -356,19 +361,108 @@ const check = (label, cond, detail) => {
   // Clean up so later checks see an unfiltered report.
   await page.evaluate(async () => { fltClearAllFilters(); await new Promise(r => setTimeout(r, 400)); });
 
-  console.log('\nRail collapse\n');
+  console.log('\nFilter cards\n');
+  await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
+  const fc = await page.evaluate(() => {
+    fltAddField('page', 'Strategy');
+    const v = String(rawData.find(r => r.Strategy).Strategy);
+    fltScopeState('page').values.Strategy = new Set([v]);
+    fltOpenCards.delete('page:Strategy');
+    fltRefreshData(); renderFiltersPane();
+    const card = document.querySelector('#fltScopes .flt-card[data-key="page:Strategy"]');
+    return { v, active: card.classList.contains('active'), say: card.querySelector('.fc-say').textContent,
+      head: document.getElementById('fltPaneCount').textContent,
+      scopeCount: (document.querySelectorAll('#fltScopes .flt-scope')[1].querySelector('.fs-count') || {}).textContent };
+  });
+  check('a closed card says what it keeps ("is <value>")', fc.say === 'is ' + fc.v, fc);
+  check('...and is marked as narrowing the data', fc.active);
+  check('the pane head counts active filters', /^1 filter/.test(fc.head), fc.head);
+  check('the scope shows its own count', fc.scopeCount === '1', fc.scopeCount);
+  await page.focus('#fltScopes .flt-card[data-key="page:Strategy"] .flt-card-head');
+  await page.keyboard.press('Enter');
+  check('Enter opens a card from the keyboard', await page.evaluate(() => !!document.querySelector('#fltScopes .flt-card[data-key="page:Strategy"].open')));
+  check('...and focus stays on its head', await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('flt-card-head')));
+  const modes = await page.$$eval('#fltScopes .flt-card.open .flt-mode button', bs => bs.map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
+  check('the filter type is a three-way switch with Basic chosen', JSON.stringify(modes) === '["Basic*","Advanced","Top N"]', modes);
+  await page.click('#fltScopes .flt-card.open .flt-mode button[data-mode="topn"]');
+  check('picking Top N switches the card to it', await page.evaluate(() => fltScopeState('page').meta.Strategy.mode === 'topn'
+    && !!document.querySelector('#fltScopes .flt-card.open .flt-mode button.on[data-mode="topn"]')));
+  await page.click('#fltScopes .flt-card.open .flt-mode button[data-mode="basic"]');
+  await page.evaluate(() => { fltScopeState('page').values.Strategy = new Set([String(rawData.find(r => r.Strategy).Strategy)]); fltRefreshData(); renderFiltersPane(); });
+  await page.hover('#fltScopes .flt-card[data-key="page:Strategy"]');
+  await page.click('#fltScopes .flt-card[data-key="page:Strategy"] .fc-clear');
+  const cleared = await page.evaluate(() => ({ kept: !!document.querySelector('#fltScopes .flt-card[data-key="page:Strategy"]'),
+    size: fltScopeState('page').values.Strategy.size, say: document.querySelector('#fltScopes .flt-card[data-key="page:Strategy"] .fc-say').textContent }));
+  check('Clear keeps the card and shows everything again', cleared.kept && cleared.size === 0 && cleared.say === 'is (All)', cleared);
+  await page.hover('#fltScopes .flt-card[data-key="page:Strategy"]');
+  await page.click('#fltScopes .flt-card[data-key="page:Strategy"] .fc-remove');
+  check('Remove takes the card off', await page.evaluate(() => !document.querySelector('#fltScopes .flt-card[data-key="page:Strategy"]')));
+  await page.click('#fltScopes .flt-scope:nth-child(2) .flt-dropzone');
+  check('"Add a field" opens the field picker', await page.waitForSelector('.lm-field-picker', { timeout: 2000 }).then(() => true).catch(() => false));
+  await page.keyboard.press('Escape');
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+
+  console.log('\nPane: close, reopen, pin\n');
+  const paneState = () => page.evaluate(() => {
+    const r = document.getElementById('pbiRail');
+    const cs = getComputedStyle(r);
+    const c = document.getElementById('reportCanvas').closest('.rpt-canvas-wrap').getBoundingClientRect();
+    return { open: lmRailIsOpen(), pinned: lmRailIsPinned(), visible: cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.5,
+      position: cs.position, canvasW: Math.round(c.width), strip: !!document.querySelector('#rptToolStrip .lm-tool') };
+  });
+  const floating = await paneState();
+  check('by default the pane floats over the canvas', floating.open && !floating.pinned && floating.position === 'absolute', JSON.stringify(floating));
   await page.click('#railCollapseBtn');
   await page.waitForTimeout(400);
-  const collapsed = await page.evaluate(() => {
-    const r = document.getElementById('pbiRail');
-    return { w: r.getBoundingClientRect().width, cls: r.className, strip: getComputedStyle(document.getElementById('railExpandBtn')).display };
-  });
-  check('a collapsed rail shrinks to a strip', collapsed.w < 40 && /collapsed/.test(collapsed.cls), JSON.stringify(collapsed));
-  check('the collapsed strip is visible so it can be reopened', collapsed.strip !== 'none');
-  await page.click('#railExpandBtn');
+  const shut = await paneState();
+  check('the close button puts it away', !shut.open && !shut.visible, JSON.stringify(shut));
+  check('...and a floating pane closing leaves the canvas width alone', shut.canvasW === floating.canvasW, JSON.stringify({ floating, shut }));
+  check('the strip stays, so it can be reopened', shut.strip);
+  await page.click('#rptToolStrip .lm-tool[data-tool="format"]');
   await page.waitForTimeout(400);
-  const reopened = await page.evaluate(() => document.getElementById('pbiRail').getBoundingClientRect().width);
-  check('clicking the strip reopens the rail', reopened > 250, 'w=' + reopened);
+  const fmt = await page.evaluate(() => ({ open: lmRailIsOpen(), tab: reportPropsTab, title: document.getElementById('railTitle').textContent,
+    on: [...document.querySelectorAll('#rptToolStrip .lm-tool.on')].map(b => b.dataset.tool) }));
+  check('a tool on the strip opens the pane at that tool', fmt.open && fmt.tab === 'format' && fmt.title === 'Format visual', JSON.stringify(fmt));
+  check('...and only that tool reads as on', JSON.stringify(fmt.on) === '["format"]', JSON.stringify(fmt.on));
+  await page.click('#rptToolStrip .lm-tool[data-tool="format"]');
+  await page.waitForTimeout(300);
+  check('clicking the open tool again closes the pane', !(await paneState()).open);
+  await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
+  await page.waitForTimeout(300);
+  check('Filters opens the Filters pane', await page.evaluate(() => lmRailIsOpen() && document.getElementById('pbiRail').dataset.tab === 'paneFilters'
+    && document.getElementById('railTitle').textContent === 'Filters'));
+  await page.mouse.click(5, 300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('Esc closes a floating pane', !(await paneState()).open);
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+  await page.waitForTimeout(300);
+  const beforePin = await paneState();
+  await page.click('#railPinBtn');
+  await page.waitForTimeout(600);
+  const pinned = await paneState();
+  check('pinning docks it beside the canvas', pinned.pinned && pinned.position !== 'absolute' && pinned.canvasW < beforePin.canvasW - 200, JSON.stringify({ beforePin, pinned }));
+  await page.mouse.click(5, 300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('Esc leaves a pinned pane open', (await paneState()).open);
+  await page.click('#railCollapseBtn');
+  await page.waitForTimeout(600);
+  const pinnedShut = await paneState();
+  check('closing a pinned pane gives the canvas the width back', pinnedShut.canvasW > pinned.canvasW + 200, JSON.stringify({ pinned, pinnedShut }));
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+  await page.click('#railPinBtn');
+  await page.waitForTimeout(400);
+  check('unpinning lets it float again', (await paneState()).position === 'absolute');
+
+  console.log('\nFields fold\n');
+  await page.click('#paneFields .pbi-fields-fold');
+  const folded = await page.evaluate(() => ({ folded: document.getElementById('pbiRail').classList.contains('fields-folded'),
+    treeShown: document.getElementById('rptFieldsTree').offsetParent !== null, vizH: document.getElementById('paneViz').getBoundingClientRect().height }));
+  check('Hide folds the field list away and gives the room to the tool above', folded.folded && !folded.treeShown && folded.vizH > 500, JSON.stringify(folded));
+  await page.click('#rptToolStrip .lm-tool[data-tool="fields"]');
+  check('the Fields tool unfolds it and puts the cursor in its search', await page.evaluate(() =>
+    !document.getElementById('pbiRail').classList.contains('fields-folded') && document.activeElement && document.activeElement.id === 'rptFieldSearch'));
 
   console.log('\nPage tabs\n');
   const pagebar = await page.evaluate(() => {

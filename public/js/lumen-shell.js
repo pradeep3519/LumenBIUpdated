@@ -428,15 +428,27 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ── Report right rail ─────────────────────────────────────────────────────
-// One 300px column (S1, docs/AUDIT.md): Visualizations and Filters as tabs at
-// the top, Fields always visible below a draggable divider. The active tab,
-// the divider position and whether the rail is collapsed are remembered,
-// because someone who works with the rail shut wants it shut tomorrow too.
-// (The key changed with the layout; the old per-pane key is simply ignored.)
+// 2026-12-29, Pradeep's choice: a pane that slides out over the canvas from
+// an icon strip on the right edge (#rptToolStrip), with a pin to dock it the
+// way it used to sit. One pane holds the tools (Build, Format, Analytics,
+// Interact or Filters, one at a time) with Fields always below a divider,
+// because fields are dragged into the wells, the Filters pane and the canvas.
+//
+// State, remembered in localStorage.lmRail: which pane and tool, open or
+// not, pinned or not, and the divider. The older shape ({ collapsed }) is
+// read as open = !collapsed.
+//
+// The functions other code calls keep their names and meaning:
+//   lmSetRailTab(paneId)        paneViz | paneFilters to the front
+//   lmSetRailCollapsed(bool)    true closes the pane, false opens it
+//   lmRevealPane(paneId)        open, bring that pane forward, focus search
+//   lmSetRailFieldsHeight(px)   the divider
+//   lmUpdateRailFilterCount()   the badge on the Filters tool
 const LM_RAIL_KEY = 'lmRail';
 const LM_RAIL_TABS = ['paneViz', 'paneFilters'];
 const LM_RAIL_FIELDS_MIN = 120;   // px, matches .pbi-pane-fields min-height
 const LM_RAIL_TOP_MIN = 160;      // px, matches the top pane's min-height
+const LM_VIZ_TOOLS = ['build', 'format', 'analytics', 'interactions'];
 
 function lmRailState() {
   try { return JSON.parse(localStorage.getItem(LM_RAIL_KEY) || '{}') || {}; }
@@ -449,40 +461,130 @@ function lmSaveRailState(patch) {
 }
 
 function lmRailEl() { return document.getElementById('pbiRail'); }
+function lmRailDrawerMode() { return document.body.classList.contains('drawer-mode'); }
+
+function lmRailIsOpen() {
+  const rail = lmRailEl();
+  if (!rail) return false;
+  return lmRailDrawerMode() ? rail.classList.contains('open') : !rail.classList.contains('collapsed');
+}
+
+function lmRailIsPinned() {
+  const rail = lmRailEl();
+  return !!(rail && rail.classList.contains('pinned'));
+}
+
+// The tool in front: Filters, or whichever Visualizations mode is active.
+function lmCurrentTool() {
+  const rail = lmRailEl();
+  if (rail && rail.dataset.tab === 'paneFilters') return 'filters';
+  return (typeof reportPropsTab !== 'undefined' && reportPropsTab) || 'build';
+}
+
+const LM_TOOL_TITLES = {
+  build: 'Build visual', format: 'Format visual', analytics: 'Analytics',
+  interactions: 'Interactions', filters: 'Filters',
+};
+
+// Title in the pane head, and which strip button reads as "on".
+function lmSyncToolStrip() {
+  const rail = lmRailEl();
+  const strip = document.getElementById('rptToolStrip');
+  if (!rail || !strip) return;
+  const open = lmRailIsOpen();
+  const tool = lmCurrentTool();
+  strip.querySelectorAll('.lm-tool').forEach(b => {
+    const on = open && b.dataset.tool === tool;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const title = document.getElementById('railTitle');
+  if (title) title.textContent = LM_TOOL_TITLES[tool] || 'Build visual';
+  const pin = document.getElementById('railPinBtn');
+  if (pin) {
+    const pinned = lmRailIsPinned();
+    pin.classList.toggle('on', pinned);
+    pin.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pin.title = pinned ? 'Unpin: let the pane float over the canvas' : 'Pin: keep the pane beside the canvas';
+  }
+  strip.classList.toggle('rail-open', open);
+}
 
 function lmSetRailTab(paneId, opts) {
   const rail = lmRailEl();
   if (!rail || !LM_RAIL_TABS.includes(paneId)) return;
   rail.dataset.tab = paneId;
-  rail.querySelectorAll('.pbi-rail-tab').forEach(t => {
-    const on = t.dataset.railTab === paneId;
-    t.classList.toggle('active', on);
-    t.setAttribute('aria-selected', on ? 'true' : 'false');
-    t.tabIndex = on ? 0 : -1;
-  });
   if (!opts || opts.remember !== false) lmSaveRailState({ tab: paneId });
+  lmSyncToolStrip();
 }
 
-function lmSetRailCollapsed(collapsed) {
+// true closes the pane, false opens it. Below 1280px the pane is a drawer
+// with a backdrop (shell.js); above, it floats or, pinned, docks.
+function lmSetRailCollapsed(collapsed, opts) {
   const rail = lmRailEl();
   if (!rail) return;
+  if (lmRailDrawerMode()) {
+    rail.classList.toggle('open', !collapsed);
+    const backdrop = document.getElementById('drawerBackdrop');
+    if (backdrop) backdrop.classList.toggle('open', !collapsed);
+  }
   rail.classList.toggle('collapsed', !!collapsed);
-  lmSaveRailState({ collapsed: !!collapsed });
-  // The canvas width changes; canvas-zoom's ResizeObserver refits it.
+  if (!opts || opts.remember !== false) lmSaveRailState({ open: !collapsed, collapsed: !!collapsed });
+  lmSyncToolStrip();
+  // A pinned pane changes the canvas width; canvas-zoom's ResizeObserver
+  // refits it. A floating one leaves the canvas alone.
 }
 
-// Kept under its old name: the ribbon's View group calls it for all three
-// panes. Unfold the rail, bring the pane to the front, put the cursor in its
-// search box.
-function lmRevealPane(paneId) {
+function lmSetRailPinned(pinned) {
+  const rail = lmRailEl();
+  if (!rail) return;
+  rail.classList.toggle('pinned', !!pinned);
+  const app = rail.closest('.rpt-app');
+  if (app) app.classList.toggle('rail-pinned', !!pinned);
+  lmSaveRailState({ pinned: !!pinned });
+  lmSyncToolStrip();
+}
+
+// Opens the pane at a tool. With toggle, clicking the tool that is already
+// in front closes the pane instead, as a side bar's icons do.
+function lmOpenTool(tool, opts) {
+  const o = opts || {};
+  if (o.toggle && lmRailIsOpen() && tool === lmCurrentTool()) { lmSetRailCollapsed(true); return; }
+  if (tool === 'fields') {
+    lmSetRailCollapsed(false);
+    lmSetFieldsFolded(false);
+    const search = document.getElementById('rptFieldSearch');
+    if (search) search.focus();
+    lmFlash(document.getElementById('paneFields'));
+    return;
+  }
+  if (tool === 'filters') lmSetRailTab('paneFilters');
+  else if (LM_VIZ_TOOLS.includes(tool)) {
+    lmSetRailTab('paneViz');
+    if (typeof switchReportPropsTab === 'function' && (typeof reportPropsTab === 'undefined' || reportPropsTab !== tool)) switchReportPropsTab(tool);
+    lmSaveRailState({ tool });
+  }
   lmSetRailCollapsed(false);
-  if (LM_RAIL_TABS.includes(paneId)) lmSetRailTab(paneId);
+  lmSyncToolStrip();
+}
+
+function lmFlash(el) {
+  if (!el) return;
+  el.classList.remove('lm-flash');
+  void el.offsetWidth;  // restart the animation
+  el.classList.add('lm-flash');
+}
+
+// Kept under its old name: the ribbon calls it for all three panes. Open the
+// pane, bring the right part forward, put the cursor in its search box.
+function lmRevealPane(paneId) {
+  if (paneId === 'paneFields') { lmOpenTool('fields'); return; }
+  if (paneId === 'paneFilters') lmOpenTool('filters');
+  else if (paneId === 'paneViz') { lmSetRailTab('paneViz'); lmSetRailCollapsed(false); }
   const pane = document.getElementById(paneId);
   if (!pane) return;
-  pane.style.outline = '2px solid var(--accent)';
-  pane.style.outlineOffset = '-2px';
-  setTimeout(() => { pane.style.outline = ''; pane.style.outlineOffset = ''; }, 700);
-  const input = pane.querySelector('input[type="text"]');
+  lmFlash(pane);
+  const input = pane.querySelector('input[type="text"], input[type="search"]');
   if (input) input.focus();
 }
 
@@ -490,16 +592,16 @@ function lmRevealPane(paneId) {
 function lmSetRailFieldsHeight(px, opts) {
   const rail = lmRailEl();
   if (!rail) return;
-  const tabs = rail.querySelector('.pbi-rail-tabs');
-  const room = rail.clientHeight - (tabs ? tabs.offsetHeight : 0) - LM_RAIL_TOP_MIN;
+  const head = rail.querySelector('.pbi-rail-head');
+  const room = rail.clientHeight - (head ? head.offsetHeight : 0) - LM_RAIL_TOP_MIN;
   const h = Math.max(LM_RAIL_FIELDS_MIN, Math.min(px, room));
   rail.style.setProperty('--rail-fields-h', h + 'px');
   if (!opts || opts.remember !== false) lmSaveRailState({ fieldsH: h });
 }
 
 // How many filters are actually doing something, across the visual, page
-// and report scopes. Shown on the Filters tab so they stay in view while the
-// Visualizations tab is in front.
+// and report scopes. Shown on the Filters tool, so they stay in view with
+// the pane shut, and in the Filters pane's own head.
 function lmUpdateRailFilterCount() {
   const badge = document.getElementById('railFilterCount');
   if (!badge || typeof fltScopeState !== 'function' || typeof fltIsActive !== 'function') return;
@@ -512,8 +614,10 @@ function lmUpdateRailFilterCount() {
   });
   badge.textContent = n ? String(n) : '';
   badge.hidden = !n;
-  const tab = badge.closest('.pbi-rail-tab');
-  if (tab) tab.title = n ? `${n} active filter${n === 1 ? '' : 's'}` : 'No active filters';
+  const tool = badge.closest('.lm-tool');
+  if (tool) tool.title = n ? `Filters: ${n} active` : 'Filters: none active';
+  const head = document.getElementById('fltPaneCount');
+  if (head) head.textContent = n ? `${n} filter${n === 1 ? '' : 's'} narrowing the data` : 'Nothing is filtered';
 }
 
 function wireRail() {
@@ -522,42 +626,64 @@ function wireRail() {
   rail.dataset.wired = '1';
   const state = lmRailState();
 
-  const collapseBtn = document.getElementById('railCollapseBtn');
-  const expandBtn = document.getElementById('railExpandBtn');
+  const closeBtn = document.getElementById('railCollapseBtn');
+  const pinBtn = document.getElementById('railPinBtn');
   if (typeof icon === 'function') {
-    if (collapseBtn) collapseBtn.innerHTML = icon('chevrons-right');
-    if (expandBtn) expandBtn.insertAdjacentHTML('afterbegin', icon('chevrons-left'));
+    if (closeBtn) closeBtn.innerHTML = icon('x');
+    if (pinBtn) pinBtn.innerHTML = icon('pin');
   }
-  if (collapseBtn) collapseBtn.addEventListener('click', () => lmSetRailCollapsed(true));
-  if (expandBtn) expandBtn.addEventListener('click', () => lmSetRailCollapsed(false));
+  if (closeBtn) closeBtn.addEventListener('click', () => lmSetRailCollapsed(true));
+  if (pinBtn) pinBtn.addEventListener('click', () => lmSetRailPinned(!lmRailIsPinned()));
 
-  const tabs = [...rail.querySelectorAll('.pbi-rail-tab')];
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => lmSetRailTab(t.dataset.railTab));
-    // Arrow keys move between tabs, as a tablist should.
-    t.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const strip = document.getElementById('rptToolStrip');
+  const tools = strip ? [...strip.querySelectorAll('.lm-tool')] : [];
+  tools.forEach((b, i) => {
+    b.addEventListener('click', () => lmOpenTool(b.dataset.tool, { toggle: true }));
+    // Up and Down move along the strip.
+    b.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
-      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-      lmSetRailTab(next.dataset.railTab);
-      next.focus();
+      tools[(i + (e.key === 'ArrowDown' ? 1 : tools.length - 1)) % tools.length].focus();
     });
-    // Dragging a field over a tab opens it, so a field can still be dropped
-    // on the Filters pane while Visualizations is in front.
+    // Dragging a field over a tool opens it, so a field can be dropped on
+    // the Filters pane while Build is in front.
     let openTimer = null;
-    t.addEventListener('dragenter', e => {
+    b.addEventListener('dragenter', e => {
       e.preventDefault();
-      t.classList.add('drag-over');
+      b.classList.add('drag-over');
       clearTimeout(openTimer);
-      openTimer = setTimeout(() => lmSetRailTab(t.dataset.railTab), 350);
+      openTimer = setTimeout(() => lmOpenTool(b.dataset.tool), 350);
     });
-    t.addEventListener('dragover', e => e.preventDefault());
-    t.addEventListener('dragleave', () => { t.classList.remove('drag-over'); clearTimeout(openTimer); });
-    t.addEventListener('drop', e => { e.preventDefault(); t.classList.remove('drag-over'); clearTimeout(openTimer); lmSetRailTab(t.dataset.railTab); });
+    b.addEventListener('dragover', e => e.preventDefault());
+    b.addEventListener('dragleave', () => { b.classList.remove('drag-over'); clearTimeout(openTimer); });
+    b.addEventListener('drop', e => { e.preventDefault(); b.classList.remove('drag-over'); clearTimeout(openTimer); lmOpenTool(b.dataset.tool); });
   });
 
   lmSetRailTab(LM_RAIL_TABS.includes(state.tab) ? state.tab : 'paneViz', { remember: false });
-  if (state.collapsed) rail.classList.add('collapsed');
+  if (LM_VIZ_TOOLS.includes(state.tool) && typeof reportPropsTab !== 'undefined') reportPropsTab = state.tool;
+  lmSetRailPinned(!!state.pinned);
+  const open = state.open !== undefined ? !!state.open : !state.collapsed;
+  // In the drawer (below 1280px) the pane starts shut whatever was saved;
+  // a drawer that opens by itself covers the whole report.
+  lmSetRailCollapsed(lmRailDrawerMode() ? true : !open, { remember: false });
+
+  // Esc puts a floating pane away. A pinned one stays: it was pinned to.
+  // Capture phase, so the cross-filter's own Esc (report-visual-actions.js)
+  // still sees its state: while something is cross-filtered, Esc clears
+  // that first and leaves the pane open.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !lmRailIsOpen() || lmRailIsPinned()) return;
+    if (!rail.offsetParent && !lmRailDrawerMode()) return;               // Report not on screen
+    const t = document.activeElement;
+    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (typing && !rail.contains(t)) return;
+    if (typeof reportCrossFilter !== 'undefined' && reportCrossFilter) return;
+    if (document.querySelector('.lm-popup, .rpt-context-menu, .lm-field-picker, .rpt-add-visual-menu') ||
+        [...document.querySelectorAll('.modal-bg')].some(m => m.offsetParent)) return;
+    lmSetRailCollapsed(true);
+    const back = strip && strip.querySelector('.lm-tool.on, .lm-tool');
+    if (rail.contains(t) && back) back.focus();
+  }, true);
 
   // Divider: drag with the mouse, or focus it and use the arrow keys.
   const split = document.getElementById('railSplit');
@@ -597,8 +723,34 @@ function wireRail() {
       ro.observe(rail);
     }
   }
-
+  // Fields folds down to its title, giving the tool above all the height.
+  // Opening Fields from the strip unfolds it.
+  const fieldsHead = document.querySelector('#paneFields .pbi-pane-head');
+  if (fieldsHead && !fieldsHead.querySelector('.pbi-fields-fold')) {
+    const fold = document.createElement('button');
+    fold.type = 'button';
+    fold.className = 'pbi-fields-fold';
+    fieldsHead.appendChild(fold);
+    const paint = () => {
+      const folded = rail.classList.contains('fields-folded');
+      fold.innerHTML = (folded ? 'Show' : 'Hide') + (typeof icon === 'function' ? icon('chevron-down') : '');
+      fold.setAttribute('aria-expanded', String(!folded));
+      fold.title = folded ? 'Show the field list' : 'Hide the field list, to give the pane above more room';
+    };
+    fieldsHead.addEventListener('click', () => lmSetFieldsFolded(!rail.classList.contains('fields-folded')));
+    rail.__paintFold = paint;
+    lmSetFieldsFolded(!!state.fieldsFolded, { remember: false });
+  }
   lmUpdateRailFilterCount();
+  lmSyncToolStrip();
+}
+
+function lmSetFieldsFolded(folded, opts) {
+  const rail = lmRailEl();
+  if (!rail) return;
+  rail.classList.toggle('fields-folded', !!folded);
+  if (rail.__paintFold) rail.__paintFold();
+  if (!opts || opts.remember !== false) lmSaveRailState({ fieldsFolded: !!folded });
 }
 
 // lumen-shell.js loads after viz-pane.js, so viz-pane's report wiring cannot

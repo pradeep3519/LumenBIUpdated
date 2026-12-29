@@ -1042,7 +1042,6 @@ header {
   }
   /* The rail is already one column with tabs, so in the drawer it keeps the
      same layout; only collapsing makes no sense there (the drawer closes). */
-  .drawer-mode .pbi-rail-collapse { display: none; }
   .drawer-backdrop {
     display: none; position: fixed; inset: 48px 0 0 0; background: var(--overlay); z-index: 55;
   }
@@ -1773,56 +1772,37 @@ body.ws-readonly .rpt-resize-handle{display:none;}
   </main>
 
   <!-- ══ Right rail ═════════════════════════════════════════════════════
-       One 300px column (S1 in docs/AUDIT.md). Three side-by-side panes took
-       657px and left the canvas 54% of a 1440px screen. Visualizations and
-       Filters now share the top as tabs; Fields stays visible below a
-       draggable divider, because fields are dragged into the wells, the
-       Filters pane and the canvas, and a hidden source would break that.
-       The Filters tab carries a count of active filters, so they are not
-       out of mind while you build, and dragging a field over it opens it.
-       Wired in lumen-shell.js (wireRail). -->
-  <div class="pbi-rail" id="pbiRail">
+       2026-12-29: a pane that slides out over the canvas from an icon strip
+       on the right edge (#rptToolStrip), as Pradeep chose. Build, Format,
+       Analytics, Interact, Filters and Fields each open it at that tool;
+       clicking the open tool again, the close button or Esc puts it away.
+       Pinned, it docks beside the canvas the way it used to and the canvas
+       refits. Fields stays inside the pane below a draggable divider,
+       because fields are dragged into the wells, the Filters pane and the
+       canvas. Wired in lumen-shell.js (wireRail). -->
+  <div class="pbi-rail" id="pbiRail" role="complementary" aria-label="Report tools">
 
-    <div class="pbi-rail-tabs" role="tablist" aria-label="Report panes">
-      <button type="button" role="tab" class="pbi-rail-tab active" data-rail-tab="paneViz" aria-selected="true" aria-controls="paneViz">Visualizations</button>
-      <button type="button" role="tab" class="pbi-rail-tab" data-rail-tab="paneFilters" aria-selected="false" aria-controls="paneFilters">Filters<span class="pbi-rail-count" id="railFilterCount" hidden></span></button>
-      <button type="button" class="pbi-icon-btn pbi-rail-collapse" id="railCollapseBtn" title="Collapse pane" aria-label="Collapse pane"></button>
+    <div class="pbi-rail-head">
+      <span class="pbi-rail-title" id="railTitle">Build visual</span>
+      <button type="button" class="pbi-icon-btn pbi-rail-pin" id="railPinBtn" title="Pin: keep the pane beside the canvas" aria-label="Pin the pane" aria-pressed="false"></button>
+      <button type="button" class="pbi-icon-btn pbi-rail-collapse" id="railCollapseBtn" title="Close (Esc)" aria-label="Close the pane"></button>
     </div>
-    <button type="button" class="pbi-rail-strip" id="railExpandBtn" title="Expand pane" aria-label="Expand pane"><span>Visualizations · Filters · Fields</span></button>
 
     <section class="pbi-pane pbi-pane-filters" id="paneFilters">
-      <div class="pbi-pane-head">
-        <span class="pbi-pane-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-          Filters
-        </span>
+      <div class="pbi-pane-head flt-pane-head">
+        <span class="pbi-pane-title flt-pane-count" id="fltPaneCount">No filters yet</span>
         <span class="pbi-pane-actions">
-          <button class="pbi-icon-btn" id="fltClearAllBtn" title="Clear every filter">⌫</button>
+          <button class="btn btn-ghost btn-sm flt-clear-all" id="fltClearAllBtn" title="Clear every filter on this visual, page and report">Clear all</button>
         </span>
       </div>
       <div class="pbi-pane-body">
-        <input class="pbi-search" id="fltSearch" type="text" placeholder="Search"/>
+        <input class="pbi-search" id="fltSearch" type="text" placeholder="Search filters"/>
         <div id="fltScopes"></div>
       </div>
     </section>
 
     <section class="pbi-pane pbi-pane-viz" id="paneViz">
       <div class="pbi-pane-body">
-        <div class="pbi-subhead" id="rptVizModeLabel">Build visual</div>
-        <div class="pbi-vizmode" id="rptVizMode">
-          <button data-tab="build" class="active" title="Build visual">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M6 20v-7M11 20V6M16 20v-4"/></svg><span>Build</span>
-          </button>
-          <button data-tab="format" title="Format visual">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h5l9-9a2.1 2.1 0 0 0-3-3l-9 9z"/><path d="M14 6l4 4"/></svg><span>Format</span>
-          </button>
-          <button data-tab="analytics" title="Add further analyses">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-5 4 3 6-8"/><path d="M3 12h18" stroke-dasharray="3 3"/></svg><span>Analytics</span>
-          </button>
-          <button data-tab="interactions" title="Interactions">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h6v6H5zM13 13h6v6h-6z"/><path d="M11 8h4a2 2 0 0 1 2 2v3"/></svg><span>Interact</span>
-          </button>
-        </div>
         <div class="viz-gallery pbi-gallery" id="rptVizGallery"></div>
         <div class="pbi-gallery-name" id="rptVizGalleryName"></div>
         <div id="rptPropsBody"></div>
@@ -1836,12 +1816,40 @@ body.ws-readonly .rpt-resize-handle{display:none;}
         <span class="pbi-pane-title">Fields</span>
       </div>
       <div class="pbi-pane-body">
-        <input class="pbi-search" id="rptFieldSearch" type="text" placeholder="Search"/>
+        <input class="pbi-search" id="rptFieldSearch" type="text" placeholder="Search fields"/>
         <div class="rpt-fields-tree" id="rptFieldsTree"></div>
       </div>
     </section>
 
   </div>
+
+  <!-- Icon strip: opens the pane at a tool. Build / Format / Analytics /
+       Interact keep the ids and data-tab the old mode buttons had, so
+       switchReportPropsTab() still marks the active one. -->
+  <nav class="lm-tool-strip" id="rptToolStrip" aria-label="Report tools">
+    <div class="lm-tool-group" id="rptVizMode">
+      <button type="button" class="lm-tool" data-tool="build" data-tab="build" title="Build visual">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M6 20v-7M11 20V6M16 20v-4"/></svg><span>Build</span>
+      </button>
+      <button type="button" class="lm-tool" data-tool="format" data-tab="format" title="Format visual">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h5l9-9a2.1 2.1 0 0 0-3-3l-9 9z"/><path d="M14 6l4 4"/></svg><span>Format</span>
+      </button>
+      <button type="button" class="lm-tool" data-tool="analytics" data-tab="analytics" title="Add further analyses">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-5 4 3 6-8"/><path d="M3 12h18" stroke-dasharray="3 3"/></svg><span>Analytics</span>
+      </button>
+      <button type="button" class="lm-tool" data-tool="interactions" data-tab="interactions" title="Edit interactions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h6v6H5zM13 13h6v6h-6z"/><path d="M11 8h4a2 2 0 0 1 2 2v3"/></svg><span>Interact</span>
+      </button>
+    </div>
+    <span class="lm-tool-sep" aria-hidden="true"></span>
+    <button type="button" class="lm-tool" data-tool="filters" title="Filters">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Filters</span>
+      <span class="pbi-rail-count" id="railFilterCount" hidden></span>
+    </button>
+    <button type="button" class="lm-tool" data-tool="fields" title="Fields">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>Fields</span>
+    </button>
+  </nav>
 </div>
 </div>
 

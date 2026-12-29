@@ -171,14 +171,24 @@ gets implemented. It applies to every phase after Phase 0.
   level, for anything that takes one field) plus `hierarchy` (every level).
   Drop handlers expand it with `rptPayloadFields(payload)`; a new drop
   target should too.
-- **The Report rail is one 300px column (S1).** Visualizations and Filters
-  are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
-  (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of
-  the tabs: fields are dragged into the wells, the Filters pane and the
-  canvas. To bring a pane forward from anywhere, call `lmRevealPane(paneId)`.
-  Anything that changes which filters are active must end up calling
-  `renderFiltersPane()` or `fltRefreshData()`, which refresh the count on
-  the Filters tab.
+- **The Report tools are an icon strip plus a sliding pane (2026-12-29,
+  Pradeep's choice; replaced S1's tabbed rail).** `#rptToolStrip` on the
+  right edge has Build, Format, Analytics, Interact, Filters (with the
+  active-filter badge `#railFilterCount`) and Fields. A tool opens
+  `#pbiRail` at that tool; clicking the open tool, the close button or Esc
+  shuts it. Unpinned it floats over the canvas (absolute, stops above the
+  page bar, canvas does not refit); pinned (`lmSetRailPinned`) it docks and
+  the canvas refits. Fields sits below a divider and can be folded
+  (`lmSetFieldsFolded`). API, all in `lumen-shell.js`: `lmOpenTool(tool)`,
+  `lmSetRailTab(paneViz|paneFilters)`, `lmSetRailCollapsed(bool)` (true =
+  shut), `lmRevealPane(id)`, `lmRailIsOpen()`, `lmSyncToolStrip()`. State in
+  `localStorage.lmRail` (`open`, `pinned`, `tab`, `tool`, `fieldsH`,
+  `fieldsFolded`). Browser tests that click visuals near the right edge
+  should pin the pane first. Anything that changes which filters are active
+  must still end up calling `renderFiltersPane()` or `fltRefreshData()`.
+  The gallery is compact (`RPT_COMMON_VISUALS`) with an "All visuals"
+  toggle; filter cards say what they keep ("is Credit") and have clear,
+  remove and a Basic / Advanced / Top N switch.
 - **Overview | Develop (2026-12-22).** Everyone lands on Overview after
   signing in (`lmIsFreshSignIn` in `overview.js`; a reload restores the last
   view, and a navigation that happens before the 350ms start-up landing
