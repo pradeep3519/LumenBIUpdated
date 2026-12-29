@@ -224,6 +224,10 @@ gets implemented. It applies to every phase after Phase 0.
   `v.font`). Only add a face that `public/css/fonts.css` serves.
 - **Field pickers use `openFieldPicker(anchor, opts)`** (report-canvas-ui.js),
   and any popup should place itself with `positionPopup()`.
+- **Dashboard tiles size charts like Report** (`reportChartFitHeight`, and a
+  second pass if a legend took room) and place new tiles with
+  `rptFirstFreeSpotIn(items, w, h, width, height, opts)` from report-canvas.js,
+  which `firstFreeSpot` also wraps. `e2e-dashboard.js` checks both.
 - **Visual header actions, chart clicks and building help (2026-12-22)**
   live in `report-visual-actions.js` (toolbar, Focus, Show data, Sort,
   cross-filter, drill) and `report-build-assist.js` (drag feedback, drop on

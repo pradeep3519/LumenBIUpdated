@@ -1131,6 +1131,8 @@ header.lm-topbar .lm-topbar-right{min-width:0;}
    of a grey title bar, one hairline border and a soft shadow, and content
    that fills the card. Scoped to .rpt-visual so the Dashboard tiles and the
    Pivot Builder, which share the KPI and table renderers, are untouched.
+   The table rules below also cover Dashboard tiles (#dashViewWrap), which
+   use the same renderer, so the two tables cannot drift apart.
    ══════════════════════════════════════════════════════════════════════════ */
 .rpt-visual{border-color:var(--border);border-radius:6px;
   box-shadow:0 1px 2px oklch(25% .02 265/.06),0 1px 3px oklch(25% .02 265/.05);}
@@ -1153,19 +1155,19 @@ html[data-theme="dark"] .rpt-visual{box-shadow:0 1px 3px oklch(0 0 0/.35);}
 .rpt-visual[data-type="card"] .kpi-label{display:none;}
 
 /* Table: light header, hairline rows, sans-serif tabular figures. */
-.rpt-visual .dash-tile-table{width:100%;border-collapse:collapse;font-size:12.5px;}
-.rpt-visual .dash-tile-table th{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);
+.rpt-visual .dash-tile-table, #dashViewWrap .dash-tile-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.rpt-visual .dash-tile-table th, #dashViewWrap .dash-tile-table th{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);
   font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;text-align:left;
   padding:8px 10px;border:none;border-bottom:1px solid var(--border-strong);}
-.rpt-visual .dash-tile-table th:not(:first-child){text-align:right;}
-.rpt-visual .dash-tile-table td{padding:8px 10px;font-size:12.5px;border:none;border-bottom:1px solid var(--border);}
-.rpt-visual .dash-tile-table td.row-key{background:none;font-weight:500;color:var(--text);}
-.rpt-visual .dash-tile-table td.num-cell{font-family:var(--font-sans);font-variant-numeric:tabular-nums;color:var(--text);}
-.rpt-visual .dash-tile-table tbody tr:hover td{background:var(--row-hover);}
-.rpt-visual .dash-tile-table tfoot td{font-weight:700;color:var(--text);border-bottom:none;
+.rpt-visual .dash-tile-table th:not(:first-child), #dashViewWrap .dash-tile-table th:not(:first-child){text-align:right;}
+.rpt-visual .dash-tile-table td, #dashViewWrap .dash-tile-table td{padding:8px 10px;font-size:12.5px;border:none;border-bottom:1px solid var(--border);}
+.rpt-visual .dash-tile-table td.row-key, #dashViewWrap .dash-tile-table td.row-key{background:none;font-weight:500;color:var(--text);}
+.rpt-visual .dash-tile-table td.num-cell, #dashViewWrap .dash-tile-table td.num-cell{font-family:var(--font-sans);font-variant-numeric:tabular-nums;color:var(--text);}
+.rpt-visual .dash-tile-table tbody tr:hover td, #dashViewWrap .dash-tile-table tbody tr:hover td{background:var(--row-hover);}
+.rpt-visual .dash-tile-table tfoot td, #dashViewWrap .dash-tile-table tfoot td{font-weight:700;color:var(--text);border-bottom:none;
   border-top:1px solid var(--border-strong);}
-.rpt-visual .dash-tile-table tfoot td.row-key{font-weight:700;}
-.rpt-visual .dash-tile-table tfoot td{background:none;}
+.rpt-visual .dash-tile-table tfoot td.row-key, #dashViewWrap .dash-tile-table tfoot td.row-key{font-weight:700;}
+.rpt-visual .dash-tile-table tfoot td, #dashViewWrap .dash-tile-table tfoot td{background:none;}
 
 /* Charts fill the card; the engine is told the card's height. */
 .rpt-visual .bk-host{overflow:hidden;}
@@ -2354,3 +2356,47 @@ html[data-theme="dark"] #modelViewWrap .mdl-card2 { box-shadow: 0 1px 3px oklch(
 #queryViewWrap .field-search:focus, #queryViewWrap .q-save-row input:focus {
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Dashboard without boxes (2026-12-29). Graph-paper canvas, tiles with a
+   grey header band, wells as dashed boxes with uppercase labels, the type
+   gallery as grey squares, grey selects, and Export PDF in amber (the
+   measure colour, not for buttons). Now: dots at the snap points, tiles as
+   cards with a hairline, a soft shadow and a plain header (still the drag
+   handle), wells as labelled sections, the gallery as icons with a tint,
+   outlined fields, and both exports as plain buttons. Scoped to
+   #dashViewWrap; the Report gallery shares .viz-chip and is untouched.
+   ══════════════════════════════════════════════════════════════════════════ */
+#dashViewWrap .dash-canvas {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, color-mix(in oklab, var(--muted) 40%, transparent) 1px, transparent 1.4px);
+  background-size: 20px 20px; background-position: -10px -10px;
+}
+#dashViewWrap .dash-tile { border: 1px solid var(--border); border-radius: 6px; background: var(--lm-surface);
+  box-shadow: 0 1px 2px oklch(25% .02 265/.06), 0 4px 12px oklch(25% .02 265/.06); }
+html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0 0 0/.4), 0 6px 16px oklch(0 0 0/.3); }
+#dashViewWrap .dash-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 4px 12px oklch(25% .02 265/.08); }
+#dashViewWrap .dash-tile-head { background: none; border-bottom: 0; padding: 10px 12px 2px; }
+#dashViewWrap .dash-tile-title { font-size: 13px; }
+#dashViewWrap .dash-tile-btn { opacity: 0; transition: opacity .12s; }
+#dashViewWrap .dash-tile:hover .dash-tile-btn, #dashViewWrap .dash-tile.selected .dash-tile-btn { opacity: 1; }
+#dashViewWrap .dash-tile-body { padding: 6px 12px 12px; }
+#dashViewWrap .dash-resize-handle { opacity: 0; }
+#dashViewWrap .dash-tile:hover .dash-resize-handle, #dashViewWrap .dash-tile.selected .dash-resize-handle { opacity: 1; }
+
+#dashViewWrap #dashAddBtn { display: inline-flex; align-items: center; gap: 6px; }
+#dashViewWrap #dashAddBtn svg { width: 13px; height: 13px; }
+
+#dashViewWrap .dash-mini-zone { border: 0; border-radius: 0; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); min-height: 0; }
+#dashViewWrap .dash-mini-zone.over { background: color-mix(in oklch, var(--accent) 7%, transparent); }
+#dashViewWrap .dash-mini-zone h5 { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text); }
+#dashViewWrap .dash-side-body select, #dashViewWrap .dash-side-body input[type="text"] {
+  background: var(--lm-surface) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-md, 3px) !important;
+}
+#dashViewWrap .dash-side-body select:focus, #dashViewWrap .dash-side-body input[type="text"]:focus {
+  outline: none; border-color: var(--accent) !important; box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent);
+}
+#dashViewWrap .viz-gallery { gap: 2px; }
+#dashViewWrap .viz-chip { background: transparent; border: 0; border-radius: var(--radius-md, 3px); padding: 8px; }
+#dashViewWrap .viz-chip:hover { background: color-mix(in oklch, var(--surface2) 70%, transparent); }
+#dashViewWrap .viz-chip.active { background: color-mix(in oklch, var(--accent) 12%, transparent); }

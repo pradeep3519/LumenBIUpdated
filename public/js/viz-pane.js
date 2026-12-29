@@ -869,6 +869,7 @@ function buildFmtControl(c, ctx) {
 (function wireDashboard() {
   const add = document.getElementById('dashAddBtn');
   if (!add) return;
+  if (typeof icon === 'function') add.innerHTML = icon('plus', { size: 13 }) + '<span>Add visual</span>';
   add.addEventListener('click', addDashTile);
   document.getElementById('dashPdfBtn').addEventListener('click', exportDashboardPDF);
   document.getElementById('dashPngBtn').addEventListener('click', exportDashboardPNG);

@@ -279,6 +279,21 @@ function addDashTile() {
   if (currentTable && rawData.length) {
     tableCache[currentTable] = { rows: rawData, numeric: fields.numeric, dimensions: fields.dimensions };
   }
+  // Place it where it can be seen: the first free spot inside the visible
+  // width (rptFirstFreeSpotIn, report-canvas.js). Three across at fixed
+  // 500px steps put the third tile at x=1030, past the edge of the canvas
+  // on a 1440px screen, so Add visual seemed to do nothing.
+  const view = document.getElementById('dashCanvas');
+  const visibleW = view && view.parentElement ? view.parentElement.clientWidth : 0;
+  // Two across when the tile's default width would allow only one.
+  if (visibleW && Math.floor((visibleW - 50) / (t.w + 20)) < 2) {
+    const two = Math.floor((visibleW - 30 - 20 - 20) / 2);
+    if (two >= 360) t.w = Math.min(t.w, two);
+  }
+  if (visibleW && typeof rptFirstFreeSpotIn === 'function') {
+    const spot = rptFirstFreeSpotIn(dashTiles, t.w, t.h, visibleW - 20, Infinity, { gap: 20, origin: 30 });
+    t.x = spot.x; t.y = spot.y;
+  }
   dashTiles.push(t);
   dashSelectedId = t.id;
   renderDashboard();
@@ -498,8 +513,20 @@ resizeDashCanvasToContent(
       const saved = vizConfig;
       vizConfig = spec.viz;              // the renderer reads the active config
       try {
-        renderThemedChart(cv, spec.chartType, chartData.labels, chartData.datasets,
-          () => dashCharts[spec.id], inst => { dashCharts[spec.id] = inst; }, spec.viz);
+        // Size the chart to the tile, as Report does (reportChartFitHeight):
+        // the engine draws at a fixed 340px by default, so in a 300px tile
+        // the bottom of every chart was cut off, axis labels and all. A copy
+        // of the settings carries the height, so it is never saved.
+        const fit = typeof reportChartFitHeight === 'function' ? reportChartFitHeight(holder) : 0;
+        const draw = h => renderThemedChart(cv, spec.chartType, chartData.labels, chartData.datasets,
+          () => dashCharts[spec.id], inst => { dashCharts[spec.id] = inst; },
+          h ? { ...spec.viz, style: { ...((spec.viz && spec.viz.style) || {}), height: h } } : spec.viz);
+        draw(fit);
+        if (fit) {
+          const host = holder.querySelector('.bk-host');
+          const over = host ? host.scrollHeight - fit : 0;
+          if (over > 2) draw(Math.max(120, fit - over));
+        }
         wireDashCrossFilterClick(cv, spec, chartData);
       } finally {
         vizConfig = saved;

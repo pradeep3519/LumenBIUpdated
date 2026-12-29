@@ -344,22 +344,28 @@ function addReportVisual(type) {
 // walks a coarse grid and takes the first cell that does not overlap anything
 // already placed, falling back to a cascade only when the page is full.
 function firstFreeSpot(page, w, h) {
-  const GAP = 16, COLS = 4;
   const sheet = rptPageSize(page), bounds = rptPageBounds(page);
-  const width = sheet.w, height = Math.min(bounds.h, Infinity);
-  const overlaps = (x, y) => page.visuals.some(o =>
+  return rptFirstFreeSpotIn(page.visuals, w, h, sheet.w, Math.min(bounds.h, Infinity));
+}
+
+// The placement itself, over any list of {x, y, w, h} inside a width and
+// height. Dashboard uses it too (addDashTile), with the visible canvas width.
+function rptFirstFreeSpotIn(items, w, h, width, height, opts) {
+  const GAP = (opts && opts.gap) || 16, COLS = (opts && opts.cols) || 4;
+  const ORIGIN = (opts && opts.origin != null) ? opts.origin : GAP;
+  const overlaps = (x, y) => items.some(o =>
     x < o.x + o.w + GAP && x + w + GAP > o.x && y < o.y + o.h + GAP && y + h + GAP > o.y);
 
   for (let row = 0; row < 12; row++) {
     for (let col = 0; col < COLS; col++) {
-      const x = GAP + col * (w + GAP);
-      const y = GAP + row * (h + GAP);
+      const x = ORIGIN + col * (w + GAP);
+      const y = ORIGIN + row * (h + GAP);
       if (x + w > width && col > 0) break;
       if (y + h > height) break;
       if (!overlaps(x, y)) return { x, y };
     }
   }
-  const n = page.visuals.length;
+  const n = items.length;
   return { x: 24 + (n % 5) * 20, y: 24 + (n % 5) * 20 };
 }
 
