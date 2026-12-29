@@ -1774,3 +1774,8 @@ body.rpt-dragging-field #pivotViewWrap .rpt-canvas-wrap { box-shadow: inset 0 0 
 .mdl-hier-level .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface2); }
 .mdl-hier-level .icon-btn:disabled { opacity: .3; cursor: default; }
 .ic-flip { transform: rotate(180deg); }
+
+/* Report Fields: hierarchy rows (2026-12-29) */
+.pbi-hier-row .fr-icon { width: 12px; display: inline-flex; color: var(--primary, var(--accent)); }
+.pbi-hier-row .fr-name { font-weight: 500; }
+.pbi-hier-row .fr-sub { margin-left: 6px; font-weight: 400; font-size: 10px; color: var(--muted); font-family: var(--font-mono); }

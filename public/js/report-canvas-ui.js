@@ -415,7 +415,12 @@ function buildVisualElement(v) {
       el.classList.remove('drop-target');
       let payload;
       try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (err) { return; }
-      if (addFieldToVisualDefaultWell(v, payload)) {
+      let added = false;
+      (typeof rptPayloadFields === 'function' ? rptPayloadFields(payload) : [payload]).forEach(one => {
+        if (payload && payload.hierarchy && fieldsInUse(v).has(one.field)) return;
+        if (addFieldToVisualDefaultWell(v, one)) added = true;
+      });
+      if (added) {
         selectVisual(v.id);
         renderReportCanvas();
         renderPropertiesPanel();

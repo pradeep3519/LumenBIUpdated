@@ -38,9 +38,10 @@ function renderReportFieldsPanel() {
   ordered.forEach(t => {
     const numeric = t.numeric || [];
     const cols = [...numeric, ...(t.dimensions || [])].filter(c => c.toLowerCase().includes(q));
-    if (!cols.length) return;
+    const hiers = rptTableHierarchies(t.key, q);
+    if (!cols.length && !hiers.length) return;
     host.appendChild(tableNodeEl({
-      key: t.key, label: t.label, cols,
+      key: t.key, label: t.label, cols, hierarchies: hiers,
       isNumeric: c => numeric.includes(c),
       isMeasure: false, tableKey: t.key, inUse, visualTable, visual: v, q,
       active: relatedToVisual.has(t.key),
@@ -68,6 +69,75 @@ function renderReportFieldsPanel() {
   if (!host.children.length) {
     host.innerHTML = '<div class="no-saved" style="padding:12px;font-size:11px;">No fields match.</div>';
   }
+}
+
+// ── Hierarchies (defined in Model) ──────────────────────────────────────
+// Listed under their table, as in Power BI. Dragging or ticking one adds
+// every level that still exists in the table, top first; anything that
+// reads a single field (the Filters pane, say) gets the top level.
+function rptTableHierarchies(tableKey, q) {
+  if (typeof modelHierarchies === 'undefined') return [];
+  const t = (availableTables || []).find(x => x.key === tableKey);
+  const have = t ? new Set([...(t.numeric || []), ...(t.dimensions || [])]) : null;
+  return modelHierarchies
+    .filter(h => h.table === tableKey)
+    .map(h => ({ id: h.id, name: h.name, levels: (h.columns || []).filter(c => !have || have.has(c)) }))
+    .filter(h => h.levels.length)
+    .filter(h => !q || h.name.toLowerCase().includes(q) || h.levels.some(c => c.toLowerCase().includes(q)));
+}
+
+// The single-field payloads a drop stands for: one per hierarchy level, or
+// just the field itself.
+function rptPayloadFields(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload.hierarchy) && payload.hierarchy.length) {
+    return payload.hierarchy.map(f => ({ field: f, isMeasure: false, table: payload.table }));
+  }
+  return payload.field ? [payload] : [];
+}
+
+function hierarchyRowEl(h, opts) {
+  const v = opts.visual;
+  const used = h.levels.filter(c => fieldTicked(opts.inUse, c, opts.tableKey, opts.visualTable, false, v));
+  const row = document.createElement('div');
+  row.className = 'pbi-field-row pbi-hier-row' + (used.length === h.levels.length ? ' checked' : '');
+  row.draggable = true;
+  row.dataset.hierarchy = h.id;
+  row.title = h.name + ': ' + h.levels.join(' > ');
+
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = used.length === h.levels.length;
+  box.indeterminate = used.length > 0 && used.length < h.levels.length;
+  box.title = 'Add every level to (or remove them from) the selected visual';
+  box.addEventListener('click', e => e.stopPropagation());
+  box.addEventListener('change', () => {
+    const sel = selectedVisualIds.length === 1 ? findVisual(selectedVisualIds[0]) : null;
+    if (!sel) { box.checked = false; showToast('Select a visual first, or add one from the Visualizations pane.', 'info'); return; }
+    if (box.checked) {
+      h.levels.forEach(c => {
+        if (!fieldsInUse(sel).has(c)) addFieldToVisualDefaultWell(sel, { field: c, isMeasure: false, table: opts.tableKey });
+      });
+    } else {
+      h.levels.forEach(c => removeFieldFromVisual(sel, c));
+    }
+    renderReportCanvas(); renderPropertiesPanel(); renderReportFieldsPanel();
+  });
+
+  const ic = document.createElement('span');
+  ic.className = 'fr-icon';
+  ic.innerHTML = icon('hierarchy', { size: 12 });
+  const name = document.createElement('span');
+  name.className = 'fr-name';
+  name.innerHTML = escHtml(h.name) + `<span class="fr-sub">${escHtml(h.levels.join(' > '))}</span>`;
+
+  row.appendChild(box); row.appendChild(ic); row.appendChild(name);
+  row.addEventListener('dragstart', e => {
+    const payload = { field: h.levels[0], isMeasure: false, table: opts.tableKey, hierarchy: h.levels.slice(), hierarchyName: h.name };
+    e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    if (typeof rbaStartDrag === 'function') rbaStartDrag({ field: h.name, isMeasure: false, table: opts.tableKey, numeric: false });
+  });
+  return row;
 }
 
 // Every field name the selected visual already references, so the tree can
@@ -112,7 +182,7 @@ function tableNodeEl(opts) {
   head.title = opts.active ? opts.label + ' — the table this visual reads from' : opts.label;
   head.innerHTML = `<span class="tn-caret">▶</span>`
     + `<span class="tn-name">${escHtml(opts.label)}</span>`
-    + `<span class="tn-count">${opts.cols.length}</span>`;
+    + `<span class="tn-count">${opts.cols.length + (opts.hierarchies ? opts.hierarchies.length : 0)}</span>`;
   head.addEventListener('click', () => {
     if (rptCollapsedTables.has(opts.key)) rptCollapsedTables.delete(opts.key);
     else rptCollapsedTables.add(opts.key);
@@ -177,6 +247,7 @@ function tableNodeEl(opts) {
     });
     node.appendChild(row);
   });
+  (opts.hierarchies || []).forEach(h => node.appendChild(hierarchyRowEl(h, opts)));
 
   return node;
 }
@@ -451,7 +522,13 @@ function renderBuildTab(body, v) {
       if (!payload || !payload.field) return;
       // A field dragged out of another well moves rather than duplicates.
       if (payload.fromWell && payload.fromVisual === v.id) removeFromWell(v, payload.fromWell, payload.field);
-      if (addFieldToSpecificWell(v, well, payload)) {
+      // A hierarchy adds each of its levels; any already in the visual stay put.
+      let added = false;
+      rptPayloadFields(payload).forEach(one => {
+        if (payload.hierarchy && fieldsInUse(v).has(one.field)) return;
+        if (addFieldToSpecificWell(v, well, one)) added = true;
+      });
+      if (added) {
         renderPropertiesPanel();
         renderOneVisual(v);
         renderReportFieldsPanel();

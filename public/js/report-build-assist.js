@@ -69,10 +69,11 @@ function rbaWireCanvasDrop() {
     const zoom = (typeof lmCanvasZoom !== 'undefined' && lmCanvasZoom) || (canvas.getBoundingClientRect().width / (canvas.offsetWidth || 1)) || 1;
     const x = Math.max(0, Math.round((e.clientX - r.left) / zoom));
     const y = Math.max(0, Math.round((e.clientY - r.top) / zoom));
-    const numeric = payload.isMeasure || rbaIsNumeric(payload.field, payload.table);
+    const numeric = !payload.hierarchy && (payload.isMeasure || rbaIsNumeric(payload.field, payload.table));
     rbaAddVisual(numeric ? 'card' : 'table', {
       x, y, clamp: true, tableKey: payload.table || currentTable,
-      rows: numeric ? [] : [payload.field],
+      // A hierarchy dropped on the page becomes a table of all its levels.
+      rows: numeric ? [] : (Array.isArray(payload.hierarchy) && payload.hierarchy.length ? payload.hierarchy.slice() : [payload.field]),
       values: numeric ? [{ name: payload.field, agg: payload.isMeasure ? 'measure' : 'sum',
         measureId: payload.isMeasure && typeof measures !== 'undefined' ? (measures.find(m => m.name === payload.field) || {}).id : undefined }] : [],
     });
