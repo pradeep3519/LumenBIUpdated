@@ -2437,3 +2437,43 @@ html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0
   background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
 }
 #reportViewWrap .field-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Overview without boxes (2026-12-29). Four bordered stat tiles, a
+   tinted "Recently active" card, and Ask a question as a boxed panel with
+   grey suggestion chips and a grey input. Now one surface: the stats are a
+   single strip divided by rules (each still a button that filters the
+   list), recently active reports are rows, and Ask a question sits beside
+   the catalogue behind a hairline with its suggestions as rows and an
+   outlined input. The report cards stay cards: a catalogue of things to
+   open is where a card is the right shape, as in the Power BI service.
+   ══════════════════════════════════════════════════════════════════════════ */
+#overviewViewWrap { background: var(--lm-surface); }
+#overviewViewWrap .ov-page { gap: 40px; }
+
+#overviewViewWrap .ov-stats { gap: 0; margin: 22px 0 10px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+#overviewViewWrap .ov-stat { background: none; border: 0; border-radius: 0; padding: 14px 16px; transform: none; box-shadow: none; }
+#overviewViewWrap .ov-stat:first-child { padding-left: 2px; }
+#overviewViewWrap .ov-stat + .ov-stat { border-left: 1px solid var(--border); }
+#overviewViewWrap .ov-stat:hover { background: color-mix(in oklch, var(--surface2) 55%, transparent); transform: none; box-shadow: none; }
+#overviewViewWrap .ov-stat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+#overviewViewWrap .ov-recent { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--border); }
+#overviewViewWrap .ov-recent-card { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 10px 2px; transform: none; }
+#overviewViewWrap .ov-recent-card:hover { background: color-mix(in oklch, var(--surface2) 55%, transparent); transform: none; }
+#overviewViewWrap .ov-recent-name { order: -1; font-size: 13.5px; }
+#overviewViewWrap .ov-recent-ws { order: 0; }
+#overviewViewWrap .ov-recent-meta { flex-basis: 100%; }
+
+#overviewViewWrap .ov-card { background: var(--lm-surface); }
+#overviewViewWrap .ov-card:hover, #overviewViewWrap .ov-card:focus-visible { transform: translateY(-1px);
+  box-shadow: 0 1px 2px oklch(25% .02 265/.06), 0 6px 16px oklch(25% .02 265/.08); }
+
+#overviewViewWrap .ov-ask { background: none; border: 0; border-radius: 0; border-left: 1px solid var(--border); padding: 4px 0 4px 24px; }
+#overviewViewWrap .ov-ask-suggestions { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+#overviewViewWrap .ov-sug { background: none; border: 0; border-radius: var(--radius-sm, 2px); padding: 6px 8px; margin: 0 -8px; font-size: 12.5px; }
+#overviewViewWrap .ov-sug:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); color: var(--accent); }
+#overviewViewWrap .ov-ask-input input { background: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px); }
+#overviewViewWrap .ov-ask-input input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
+@media (max-width: 1100px) { #overviewViewWrap .ov-ask { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 20px; } }
