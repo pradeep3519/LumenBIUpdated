@@ -251,6 +251,22 @@ async function applyWorkspaceSnapshot(snap) {
   await Promise.all([...new Set([...modelTableKeys, ...tileTableKeys])]
     .map(key => (typeof fetchTableForModel === 'function' ? fetchTableForModel(key).catch(() => {}) : Promise.resolve())));
 
+  // Dashboard is part of Report now (rptPageFromDashboard): a saved
+  // dashboard arrives as a page called "Dashboard", once. The tiles are
+  // cleared, so the next save stores the page and the conversion never
+  // repeats. A report that was only a dashboard had an empty Page 1 in
+  // front of it; the Dashboard page takes its place.
+  if (Array.isArray(dashTiles) && dashTiles.length && typeof rptPageFromDashboard === 'function') {
+    const page = rptPageFromDashboard(dashTiles);
+    if (reportPages.length === 1 && !(reportPages[0].visuals || []).length) {
+      reportPages = [page];
+      currentPageId = page.id;
+    } else {
+      reportPages.push(page);
+    }
+    dashTiles = [];
+  }
+
   renderAllViews();
   if (typeof renderModelCanvas === 'function') renderModelCanvas();
   if (typeof renderModelTableList === 'function') renderModelTableList();

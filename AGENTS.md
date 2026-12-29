@@ -224,10 +224,19 @@ gets implemented. It applies to every phase after Phase 0.
   `v.font`). Only add a face that `public/css/fonts.css` serves.
 - **Field pickers use `openFieldPicker(anchor, opts)`** (report-canvas-ui.js),
   and any popup should place itself with `positionPopup()`.
-- **Dashboard tiles size charts like Report** (`reportChartFitHeight`, and a
-  second pass if a legend took room) and place new tiles with
-  `rptFirstFreeSpotIn(items, w, h, width, height, opts)` from report-canvas.js,
-  which `firstFreeSpot` also wraps. `e2e-dashboard.js` checks both.
+- **Dashboard is folded into Report (2026-12-29, Pradeep's choice).** It is
+  out of the sidebar and the command search; `lmGoto('dashboard')` opens
+  Report. A report saved with `dashTiles` comes back with them as a Report
+  page called "Dashboard" (`rptPageFromDashboard` in report-canvas.js, run at
+  the end of `applyWorkspaceSnapshot`): same type, title, fields, table,
+  settings, position and size, with a border and shadow, and the tiles are
+  cleared so it happens once. dashboard.js stays loaded for that conversion
+  (`ensureDashTilePosition`) and for `tileSourceRows` /
+  `computeTileChartData`, which every renderer uses. `e2e-dashboard.js`
+  checks the conversion gives the same numbers.
+- **Roles stay reports-only (2026-12-29, Pradeep's choice).** Workspaces
+  decide which reports someone can open; which rows they can read is their
+  own SQL login's business. Model's Roles are not enforced, on purpose.
 - **Visual header actions, chart clicks and building help (2026-12-22)**
   live in `report-visual-actions.js` (toolbar, Focus, Show data, Sort,
   cross-filter, drill) and `report-build-assist.js` (drag feedback, drop on
@@ -360,8 +369,8 @@ self-hosted tool on a locked-down network would block it.
 | Scale / aggregation | **Wired up (2026-08-21).** The Report render path now asks SQL Server to GROUP BY instead of downloading the fact table, whenever doing so cannot change the answer. Falls back to the in-browser engine otherwise, and the header says which engine produced what is on screen. See `docs/volume-spike-findings.md` for why, and the rules below for when it declines. |
 | Sign-in page | **Rebuilt (2026-08-21).** Was still on the pre-correction palette — its own hex blue, 12px radii, gradient button, generic Inter — so it looked like a different product from the app it opens. Now uses the same token block verbatim, two-panel layout (what the product is / the form), password reveal, and a properly styled SQL-credentials disclosure. Four CSS classes it referenced (`.sql-toggle`, `.inline`, `.hint`, `.warn`) had never been defined, so that block and the failed-SQL-login warning were rendering as unstyled body text. |
 | Icons | **Systematised (2026-08-21).** `public/js/icons.js` is the single registry; emoji are gone from UI strings. Toasts carry a tone (`ok`/`warn`/`error`/`info`) that picks the icon and the colour instead of a glyph plus a hardcoded hex border, and they now stack instead of piling up on one another in the corner. |
-| Dashboard | Not in the Lumen BI reference. **Brought in line with the rest (2026-12-29):** charts fit their tiles (Report's `reportChartFitHeight`), new tiles go in the first free visible spot (`rptFirstFreeSpotIn`), tiles are cards on a dotted canvas, table tiles use Report's table rules. `e2e-dashboard.js`. Whether to keep it is still Pradeep's call. |
-| Layout (Report Builder) | Not in the Lumen BI reference. **Brought in line (2026-12-29):** sections on one surface, outlined search, plain export buttons; its field tree (`renderFieldsTree`, shared with the Pivot Builder) shows table names, not keys, and Report's type icons. Whether to keep it is still Pradeep's call. |
+| Dashboard | **Folded into Report (2026-12-29, Pradeep's choice).** Not in the sidebar; saved dashboards open as a Report page called "Dashboard" with the same visuals and numbers (`rptPageFromDashboard`). `e2e-dashboard.js`. |
+| Layout (Report Builder) | Not in the Lumen BI reference. **Brought in line (2026-12-29):** sections on one surface, outlined search, plain export buttons; its field tree (`renderFieldsTree`, shared with the Pivot Builder) shows table names, not keys, and Report's type icons. Kept, by Pradeep's choice (2026-12-29). |
 
 See `docs/design-mapping.md` for the detailed per-workspace mapping this
 table summarizes.

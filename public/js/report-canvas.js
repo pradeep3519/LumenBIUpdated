@@ -218,6 +218,47 @@ function newPage(name) {
   };
 }
 
+// ── Dashboard folded into Report (2026-12-29, Pradeep's choice) ─────────
+// A saved dashboard comes back as a Report page called "Dashboard": each
+// tile becomes a visual of the same type, with its title, fields, settings,
+// table, position and size. Report renders with the same engine
+// (computeTileChartData) and already has cross-filtering and export, so
+// nothing the tile showed is lost. Tiles were framed cards, so the visuals
+// keep a border and a shadow (Format > General > Effects can drop them).
+function rptPageFromDashboard(tiles) {
+  const page = newPage('Dashboard');
+  page.visuals = (tiles || []).map((t, i) => {
+    // Tiles saved before free positioning had grid widths; dashboard.js
+    // knows how to turn those into pixels.
+    if (typeof ensureDashTilePosition === 'function') ensureDashTilePosition(t, i);
+    const v = newVisualSpec(t.chartType || 'column', Number(t.x) || 24, Number(t.y) || 24);
+    v.title = t.title || v.title;
+    v.rows = [...(t.rows || [])];
+    v.cols = [...(t.cols || [])];
+    v.values = (t.values || []).map(x => ({ ...x }));
+    v.w = Number(t.w) || v.w;
+    v.h = Number(t.h) || v.h;
+    v.z = i + 1;
+    if (t.viz) v.viz = JSON.parse(JSON.stringify(t.viz));
+    if (t.tableKey) v.tableKey = t.tableKey;
+    // Optional keys a tile can carry and Report reads the same way: which
+    // table each field came from (relationship joins), and filters.
+    ['fieldTables', 'filters', 'advFilters', 'fieldAliases'].forEach(k => {
+      if (t[k] && typeof t[k] === 'object') v[k] = JSON.parse(JSON.stringify(t[k]));
+    });
+    v.effects = { background: true, border: true, shadow: true };
+    return v;
+  });
+  // The sheet holds every tile: a dashboard could run past 1280 x 720.
+  const right = Math.max(0, ...page.visuals.map(v => v.x + v.w));
+  const bottom = Math.max(0, ...page.visuals.map(v => v.y + v.h));
+  page.size = {
+    w: Math.max(page.size.w, Math.ceil((right + 24) / 10) * 10),
+    h: Math.max(page.size.h, Math.ceil((bottom + 24) / 10) * 10),
+  };
+  return page;
+}
+
 function currentPage() {
   return reportPages.find(p => p.id === currentPageId) || null;
 }

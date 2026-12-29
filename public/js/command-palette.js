@@ -10,15 +10,16 @@ const CMDP_VIEWS = [
   { view: 'data', label: 'Data' },
   { view: 'query', label: 'SQL Query' },
   { view: 'calc', label: 'Transform (Calculations)' },
-  { view: 'dash', label: 'Dashboard' },
   { view: 'report', label: 'Report Builder (Layout)' },
 ];
 
 let cmdPaletteItems = [];
 let cmdPaletteActiveIndex = 0;
 
+// Registry icons, not glyphs or emoji (CLAUDE.md).
 function cmdPaletteIcon(kind) {
-  return { view: '\u2192', table: '\u25a6', report: '\ud83d\udcc4' }[kind] || '\u2022';
+  const name = { view: 'arrow-right', table: 'table', report: 'file' }[kind];
+  return typeof icon === 'function' && name ? icon(name, { size: 14 }) : '';
 }
 
 async function buildCmdPaletteItems() {

@@ -164,6 +164,7 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('sidebar has all seven design destinations',
     ['home', 'explore', 'report', 'model', 'data', 'transform', 'sql'].every(v => shell.navItems.includes(v)),
     'got: ' + shell.navItems.join(', '));
+  check('Dashboard is not in the sidebar (folded into Report)', !shell.navItems.includes('dashboard'), shell.navItems.join(', '));
   check('top bar mounted', shell.hasTopbar);
   check('status bar mounted and populated', shell.hasStatusbar && /table/.test(shell.statusText), shell.statusText);
   check('light theme is the default', shell.theme === 'light', 'theme=' + shell.theme + ' body bg=' + shell.bg);
@@ -210,7 +211,6 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
     { id: 'data', needs: ['#lmHead-data'], ribbon: '#lmRibbon-data' },
     { id: 'transform', needs: ['#lmHead-transform'], ribbon: '#lmRibbon-transform' },
     { id: 'sql', needs: ['#lmHead-sql'], ribbon: '#lmRibbon-sql' },
-    { id: 'dashboard', needs: ['#lmHead-dashboard'], ribbon: false },
     { id: 'layout', needs: ['#lmHead-layout'], ribbon: false },
   ];
 

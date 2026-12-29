@@ -1,13 +1,13 @@
 /* ===========================================================================
-   scripts/e2e-dashboard.js — Dashboard tiles fit where they are put.
+   scripts/e2e-dashboard.js — Dashboard folded into Report (2026-12-29).
 
-   - A chart is drawn at the height of its tile, not the engine's fixed
-     340px default: in a 300px tile the bottom of every chart, axis labels
-     included, used to be cut off.
-   - Add visual places each new tile inside the visible canvas, in the first
-     free spot. Three across at fixed 500px steps used to put the third at
-     x=1030, past the edge on a 1440px screen.
-   - The table tile uses Report's table styling (rows only, no cell grid).
+   A report saved with Dashboard tiles must come back with every tile as a
+   visual on a Report page called "Dashboard": same type, title, fields,
+   table, settings, position and size, and the same numbers. The conversion
+   happens once (the tiles are cleared, so the next save stores the page),
+   an otherwise empty report gets the Dashboard page in place of its blank
+   Page 1, and Dashboard is gone from the sidebar with lmGoto('dashboard')
+   opening Report.
 
    Env:  PIVOT_URL / PIVOT_BASE, PIVOT_USER, PIVOT_PASS, CHROMIUM_PATH / PW_CHROME
    =========================================================================== */
@@ -28,63 +28,94 @@ const check = (label, cond, detail) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.dismiss());
+  page.on('dialog', d => d.accept());
   await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
   await page.fill('#username', USER);
   await page.fill('#password', PASS);
   await Promise.all([page.waitForURL(u => !String(u).includes('login'), { timeout: 20000 }), page.click('button[type=submit]')]);
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
-  await page.evaluate(() => { lmGoto('dashboard'); dashTiles.length = 0; renderDashboard(); });
-  await page.waitForTimeout(500);
 
-  console.log('\nNew tiles land on screen\n');
-  // Add tiles the way the button does, then fill their wells.
-  await page.evaluate(() => {
-    const dims = (fields.dimensions || []).slice(0, 2), m = (fields.numeric || []).find(n => !/^year$/i.test(n));
-    ['bar', 'bar', 'table'].forEach((type, i) => {
-      addDashTile();
-      const t = dashTiles[dashTiles.length - 1];
-      t.rows = [dims[i % dims.length]]; t.values = [{ name: m, agg: 'sum' }]; t.chartType = type;
-    });
-    renderDashboard();
+  console.log('\nNavigation\n');
+  const nav = await page.evaluate(() => {
+    lmGoto('dashboard');
+    return { items: [...document.querySelectorAll('.lm-nav-item')].map(b => b.dataset.lmView), view: lmCurrentView };
   });
-  await page.waitForTimeout(1200);
-  const place = await page.evaluate(() => {
-    const view = document.getElementById('dashCanvas').parentElement.getBoundingClientRect();
-    return dashTiles.map(t => {
-      const r = document.querySelector(`.dash-tile[data-tile-id="${t.id}"]`).getBoundingClientRect();
-      return { id: t.id, inside: r.left >= view.left - 1 && r.right <= view.right + 1, x: t.x, y: t.y, w: t.w };
-    });
-  });
-  check('every new tile is inside the visible canvas', place.every(p => p.inside), place);
-  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + 300 && b.y < a.y + 300;
-  check('...and no two overlap', !place.some((a, i) => place.some((b, j) => j > i && overlap(a, b))), place);
-  check('two fit side by side on a 1440px screen', place[0].y === place[1].y && place[1].x > place[0].x, place);
+  check('Dashboard is not in the sidebar', !nav.items.includes('dashboard'), nav.items);
+  check('opening Dashboard opens Report', nav.view === 'report', nav.view);
 
-  console.log('\nCharts fit their tiles\n');
-  const fit = await page.evaluate(() => [...document.querySelectorAll('.dash-tile')].map(t => {
-    const b = t.querySelector('.dash-tile-body'), host = b.querySelector('.bk-host');
-    return { body: b.clientHeight, scroll: b.scrollHeight, chart: host ? host.offsetHeight : null };
-  }));
-  const charts = fit.filter(f => f.chart !== null);
-  check('there are charts to measure', charts.length >= 2, fit);
-  check('no chart is taller than its tile', charts.every(f => f.scroll <= f.body + 2), fit);
-  check('...nor drawn at the fixed 340px default', charts.every(f => f.chart < 340), fit);
-  // New tiles carry the engine's default height (340) in their settings;
-  // the fitted height must not replace it there, or it would be saved.
-  const saved = await page.evaluate(() => {
-    const dflt = ((newTileSpec().viz || {}).style || {}).height;
-    return { dflt, heights: dashTiles.map(t => ((t.viz || {}).style || {}).height) };
+  console.log('\nA saved dashboard comes back as a Report page\n');
+  // A report saved before the fold: an empty Page 1 plus three tiles, one of
+  // them from before free positioning (grid width, no x/y).
+  const res = await page.evaluate(async () => {
+    newReport({ quiet: true });
+    const m = (fields.numeric || []).find(n => !/^year$/i.test(n)), d = fields.dimensions[0], d2 = fields.dimensions[1];
+    const tile = o => Object.assign({ id: 'tile' + Math.random().toString(36).slice(2, 7), rows: [], cols: [], values: [],
+      viz: JSON.parse(JSON.stringify(DEFAULT_VIZ)), tableKey: currentTable }, o);
+    const tiles = [
+      tile({ title: 'By first', chartType: 'bar', rows: [d], values: [{ name: m, agg: 'sum' }], x: 30, y: 30, w: 480, h: 300 }),
+      tile({ title: 'Table', chartType: 'table', rows: [d2], values: [{ name: m, agg: 'avg' }], x: 530, y: 30, w: 480, h: 300 }),
+      tile({ title: 'Old grid tile', chartType: 'column', rows: [d], values: [{ name: m, agg: 'max' }], w: 12 }),
+    ];
+    tiles[0].viz.colors = 'custom-marker';
+    const snap = collectWorkspaceSnapshot();
+    snap.dashTiles = tiles;
+    // What each tile showed, before the conversion.
+    const shown = spec => { const c = computeTileChartData(spec, tileSourceRows(spec).rows); return c ? c.datasets[0].data.map(Number) : null; };
+    const before = tiles.map(shown);
+    await applyWorkspaceSnapshot(snap);
+    const pg = reportPages.find(p => p.name === 'Dashboard');
+    const after = pg ? pg.visuals.map(shown) : [];
+    const again = collectWorkspaceSnapshot();
+    return {
+      pages: reportPages.map(p => p.name), current: !!pg && currentPageId === pg.id,
+      visuals: pg ? pg.visuals.map(v => ({ type: v.type, title: v.title, rows: v.rows, values: v.values.map(x => x.name + ':' + x.agg),
+        x: v.x, y: v.y, w: v.w, h: v.h, tableKey: v.tableKey, border: !!(v.effects && v.effects.border) })) : [],
+      marker: pg && pg.visuals[0].viz.colors, size: pg && pg.size,
+      tiles: tiles.map(t => ({ type: t.chartType, title: t.title, rows: t.rows, values: t.values.map(x => x.name + ':' + x.agg), tableKey: t.tableKey })),
+      before, after, tilesLeft: dashTiles.length, savedTiles: (again.dashTiles || []).length,
+      savedPage: (again.reportPages || []).some(p => p.name === 'Dashboard'),
+    };
   });
-  check('the fitted height is not saved into the tile\'s settings', saved.heights.every(h => h === saved.dflt), saved);
+  check('a report that was only a dashboard opens on the Dashboard page, with no blank page in front',
+    JSON.stringify(res.pages) === '["Dashboard"]' && res.current, res.pages);
+  check('every tile became a visual of the same type, title, fields and table',
+    res.visuals.length === 3 && res.visuals.every((v, i) => v.type === res.tiles[i].type && v.title === res.tiles[i].title
+      && JSON.stringify(v.rows) === JSON.stringify(res.tiles[i].rows) && JSON.stringify(v.values) === JSON.stringify(res.tiles[i].values)
+      && v.tableKey === res.tiles[i].tableKey), { visuals: res.visuals, tiles: res.tiles });
+  check('positions and sizes are kept',
+    res.visuals[0].x === 30 && res.visuals[1].x === 530 && res.visuals[0].w === 480 && res.visuals[0].h === 300, res.visuals);
+  check('a tile from before free positioning gets a pixel size', res.visuals[2].w >= 300 && Number.isFinite(res.visuals[2].x), res.visuals[2]);
+  check('the tile\'s chart settings come across', res.marker === 'custom-marker', res.marker);
+  check('tiles keep their card frame (border on)', res.visuals.every(v => v.border));
+  check('the sheet is big enough for every tile', res.visuals.every(v => v.x + v.w <= res.size.w && v.y + v.h <= res.size.h), res.size);
+  check('each visual shows exactly the numbers its tile did',
+    res.before.length === 3 && res.before.every(Boolean) && JSON.stringify(res.before) === JSON.stringify(res.after),
+    { before: res.before, after: res.after });
+  check('the conversion happens once: tiles are cleared and the next save stores the page',
+    res.tilesLeft === 0 && res.savedTiles === 0 && res.savedPage, res);
 
-  console.log('\nTable tile\n');
-  const tbl = await page.evaluate(() => {
-    const td = document.querySelector('.dash-tile .dash-tile-table tbody td');
-    const cs = td && getComputedStyle(td);
-    return cs ? { left: cs.borderLeftWidth, bottom: cs.borderBottomWidth } : null;
+  console.log('\nA report with pages keeps them\n');
+  const keep = await page.evaluate(async () => {
+    newReport({ quiet: true });
+    rbaAddStarterPage();
+    const snap = collectWorkspaceSnapshot();
+    const names = snap.reportPages.map(p => p.name);
+    snap.dashTiles = [{ id: 'tileK', title: 'K', chartType: 'bar', rows: [fields.dimensions[0]], cols: [],
+      values: [{ name: fields.numeric[1] || fields.numeric[0], agg: 'sum' }], x: 20, y: 20, w: 400, h: 280,
+      viz: JSON.parse(JSON.stringify(DEFAULT_VIZ)), tableKey: currentTable }];
+    await applyWorkspaceSnapshot(snap);
+    return { before: names, after: reportPages.map(p => p.name) };
   });
-  check('the table has row rules only, as in Report', tbl && tbl.left === '0px' && tbl.bottom !== '0px', tbl);
+  check('existing pages stay first and the Dashboard page is added after them',
+    JSON.stringify(keep.after) === JSON.stringify([...keep.before, 'Dashboard']), keep);
+
+  await page.evaluate(() => lmGoto('report'));
+  await page.waitForTimeout(800);
+  const drawn = await page.evaluate(() => {
+    switchReportPage(reportPages[reportPages.length - 1].id);
+    return document.querySelectorAll('#reportCanvas .rpt-visual').length;
+  });
+  check('the Dashboard page draws on the canvas', drawn === 1, drawn);
 
   check('no uncaught page errors', errors.length === 0, errors);
   await browser.close();

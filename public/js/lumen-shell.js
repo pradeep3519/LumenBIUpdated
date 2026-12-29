@@ -39,7 +39,9 @@ const LM_NAV = [
   { id: 'transform', label: 'Transform', legacy: 'calc', title: 'Transform' },
   { id: 'sql', label: 'SQL', legacy: 'query', title: 'SQL' },
   { group: 'Present' },
-  { id: 'dashboard', label: 'Dashboard', legacy: 'dash', title: 'Dashboard' },
+  // Dashboard was folded into Report (2026-12-29): its saved tiles arrive
+  // as a Report page (rptPageFromDashboard), and lmGoto('dashboard') opens
+  // Report.
   { id: 'layout', label: 'Layout', legacy: 'report', title: 'Paginated layout' },
 ];
 
@@ -87,6 +89,7 @@ function lmAnimateView(id) {
 // Routing. Legacy destinations delegate to the hidden tab; the two new ones
 // hide every .view-page and show their own.
 function lmGoto(id) {
+  if (id === 'dashboard') id = 'report';   // folded into Report (see LM_NAV)
   let def = lmNavDef(id);
   if (!def) return;
   if (!lmStartLandingDone) lmNavigatedEarly = true;
@@ -160,7 +163,7 @@ function closeReportStudio() {
 // The legacy listener calls updateWorkspaceTitle() with ITS names ('pivot',
 // 'calc', 'query', 'dash'). Accept both vocabularies so a switch triggered
 // from the command palette lands on the right sidebar item too.
-const LM_FROM_LEGACY = { pivot: 'report', calc: 'transform', query: 'sql', dash: 'dashboard', report: 'layout', model: 'model', data: 'data' };
+const LM_FROM_LEGACY = { pivot: 'report', calc: 'transform', query: 'sql', dash: 'report', report: 'layout', model: 'model', data: 'data' };
 
 function updateWorkspaceTitle(view) {
   const id = lmNavDef(view) ? view : (LM_FROM_LEGACY[view] || view);
