@@ -2329,3 +2329,28 @@ html[data-theme="dark"] #modelViewWrap .mdl-card2 { box-shadow: 0 1px 3px oklch(
 #calcViewWrap .tf-step.selected .tf-step-ctrls { background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--accent) 9%, var(--lm-surface)) 12px); }
 #calcViewWrap .tf-step:hover .tf-step-ctrls, #calcViewWrap .tf-step:focus-within .tf-step-ctrls { opacity: 1; }
 #calcViewWrap .tf-step:not(:last-child)::after { background: color-mix(in oklch, var(--border) 60%, var(--muted)); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   SQL without boxes (2026-12-29). The results area was a grey well, each
+   run in the history was a bordered card, and the search and table-name
+   fields were grey slabs. Now the results sit on the page, history entries
+   are rows divided by hairlines with a hover tint, and both fields are
+   outlined, as in the other workspaces. Scoped to #queryViewWrap.
+   ══════════════════════════════════════════════════════════════════════════ */
+#queryViewWrap .lm-sqlmid { background: var(--lm-surface); }
+#queryViewWrap .lm-hist { padding: 0 6px 10px; }
+#queryViewWrap .lm-hist button { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; margin: 0; padding: 7px 6px; background: none; }
+#queryViewWrap .lm-hist button:last-child { border-bottom: 0; }
+#queryViewWrap .lm-hist button:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); border-color: var(--border); }
+#queryViewWrap .field-search, #queryViewWrap .q-save-row input {
+  background-color: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
+  transition: border-color .12s, box-shadow .12s;
+}
+#queryViewWrap .field-search {
+  padding: 6px 9px 6px 30px; font-size: 12.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
+}
+#queryViewWrap .field-search:focus, #queryViewWrap .q-save-row input:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent);
+}

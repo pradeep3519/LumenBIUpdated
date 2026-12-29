@@ -35,6 +35,7 @@ from "Next action".
 
 ## Completed on this branch
 
+- SQL without boxes: results on the page instead of a grey well, run history as rows instead of bordered cards, search and table-name fields outlined. With this every authoring screen has had the de-boxing pass (Report, Home, Explore, Data, Model, Transform, SQL); Dashboard and Layout have not (2026-12-29).
 - Transform without boxes: preview grid on the page with horizontal rules, queries and applied steps as rows (steps joined by a line through numbered dots), outlined fields, icons instead of the triangle and cross glyphs, and step controls that float on hover so labels are no longer cut short. The Source step showed the table key ("sample:FundPerformance"); it now shows the name (`mdlName`). New `chevron-up` icon (2026-12-29).
 - Model without boxes: dots instead of graph-paper lines on the canvas, table cards with a hairline, soft shadow and plain header (no tinted strip), Report's field-type icons on each column (`rptFieldKind`) in place of "#" and "A", an icon close button shown on hover, and the explorer list and search as in Data. Cards keep the 150px height relationship lines assume (`CH` in model.js) (2026-12-29).
 - Data without boxes: the table list is rows with a tint for the open table instead of grey filled boxes, the preview grid sits on the page with horizontal rules only (no grey well, no second border, no rule round every cell), and the searches are outlined with a search icon. Scoped to #dataViewWrap, so Model is unchanged (2026-12-29).
