@@ -431,18 +431,19 @@ document.addEventListener('DOMContentLoaded', () => {
 // 2026-12-29, Pradeep's choice: a pane that slides out over the canvas from
 // an icon strip on the right edge (#rptToolStrip), with a pin to dock it the
 // way it used to sit. One pane holds the tools (Build, Format, Analytics,
-// Interact or Filters, one at a time) with Fields always below a divider,
-// because fields are dragged into the wells, the Filters pane and the canvas.
+// Interact or Filters, one at a time); Fields is a second full-height pane
+// beside it (#pbiFields) with its own open and closed state, so a field can
+// be dragged into a well, the Filters pane or the canvas with both in view.
 //
 // State, remembered in localStorage.lmRail: which pane and tool, open or
-// not, pinned or not, and the divider. The older shape ({ collapsed }) is
+// not, Fields open or not, pinned or not. The older shape ({ collapsed }) is
 // read as open = !collapsed.
 //
 // The functions other code calls keep their names and meaning:
 //   lmSetRailTab(paneId)        paneViz | paneFilters to the front
 //   lmSetRailCollapsed(bool)    true closes the pane, false opens it
 //   lmRevealPane(paneId)        open, bring that pane forward, focus search
-//   lmSetRailFieldsHeight(px)   the divider
+//   lmSetFieldsOpen(bool)       the Fields pane
 //   lmUpdateRailFilterCount()   the badge on the Filters tool
 const LM_RAIL_KEY = 'lmRail';
 const LM_RAIL_TABS = ['paneViz', 'paneFilters'];
@@ -469,6 +470,38 @@ function lmRailIsOpen() {
   return lmRailDrawerMode() ? rail.classList.contains('open') : !rail.classList.contains('collapsed');
 }
 
+function lmFieldsEl() { return document.getElementById('pbiFields'); }
+
+function lmFieldsIsOpen() {
+  const f = lmFieldsEl();
+  if (!f) return false;
+  return lmRailDrawerMode() ? f.classList.contains('open') : !f.classList.contains('collapsed');
+}
+
+// Opens or closes the Fields pane. The tools pane sits to its left, so the
+// container carries fields-open for the layout to place it.
+function lmSetFieldsOpen(open, opts) {
+  const f = lmFieldsEl();
+  if (!f) return;
+  f.classList.toggle('collapsed', !open);
+  if (lmRailDrawerMode()) f.classList.toggle('open', !!open);
+  const app = f.closest('.rpt-app');
+  if (app) app.classList.toggle('fields-open', !!open);
+  if (!opts || opts.remember !== false) lmSaveRailState({ fieldsOpen: !!open });
+  lmSyncDrawerBackdrop();
+  lmSyncToolStrip();
+}
+
+// Below 1280px both panes are drawers sharing one backdrop.
+function lmSyncDrawerBackdrop() {
+  if (!lmRailDrawerMode()) return;
+  const backdrop = document.getElementById('drawerBackdrop');
+  if (backdrop) backdrop.classList.toggle('open', lmRailIsOpen() || lmFieldsIsOpen());
+}
+
+// Kept so older callers keep working: folding Fields now closes its pane.
+function lmSetFieldsFolded(folded, opts) { lmSetFieldsOpen(!folded, opts); }
+
 function lmRailIsPinned() {
   const rail = lmRailEl();
   return !!(rail && rail.classList.contains('pinned'));
@@ -493,8 +526,9 @@ function lmSyncToolStrip() {
   if (!rail || !strip) return;
   const open = lmRailIsOpen();
   const tool = lmCurrentTool();
+  const fieldsOpen = lmFieldsIsOpen();
   strip.querySelectorAll('.lm-tool').forEach(b => {
-    const on = open && b.dataset.tool === tool;
+    const on = b.dataset.tool === 'fields' ? fieldsOpen : (open && b.dataset.tool === tool);
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
@@ -523,12 +557,9 @@ function lmSetRailTab(paneId, opts) {
 function lmSetRailCollapsed(collapsed, opts) {
   const rail = lmRailEl();
   if (!rail) return;
-  if (lmRailDrawerMode()) {
-    rail.classList.toggle('open', !collapsed);
-    const backdrop = document.getElementById('drawerBackdrop');
-    if (backdrop) backdrop.classList.toggle('open', !collapsed);
-  }
+  if (lmRailDrawerMode()) rail.classList.toggle('open', !collapsed);
   rail.classList.toggle('collapsed', !!collapsed);
+  lmSyncDrawerBackdrop();
   if (!opts || opts.remember !== false) lmSaveRailState({ open: !collapsed, collapsed: !!collapsed });
   lmSyncToolStrip();
   // A pinned pane changes the canvas width; canvas-zoom's ResizeObserver
@@ -539,6 +570,8 @@ function lmSetRailPinned(pinned) {
   const rail = lmRailEl();
   if (!rail) return;
   rail.classList.toggle('pinned', !!pinned);
+  const f = lmFieldsEl();
+  if (f) f.classList.toggle('pinned', !!pinned);
   const app = rail.closest('.rpt-app');
   if (app) app.classList.toggle('rail-pinned', !!pinned);
   lmSaveRailState({ pinned: !!pinned });
@@ -549,15 +582,15 @@ function lmSetRailPinned(pinned) {
 // in front closes the pane instead, as a side bar's icons do.
 function lmOpenTool(tool, opts) {
   const o = opts || {};
-  if (o.toggle && lmRailIsOpen() && tool === lmCurrentTool()) { lmSetRailCollapsed(true); return; }
   if (tool === 'fields') {
-    lmSetRailCollapsed(false);
-    lmSetFieldsFolded(false);
+    if (o.toggle && lmFieldsIsOpen()) { lmSetFieldsOpen(false); return; }
+    lmSetFieldsOpen(true);
     const search = document.getElementById('rptFieldSearch');
     if (search) search.focus();
-    lmFlash(document.getElementById('paneFields'));
+    lmFlash(lmFieldsEl());
     return;
   }
+  if (o.toggle && lmRailIsOpen() && tool === lmCurrentTool()) { lmSetRailCollapsed(true); return; }
   if (tool === 'filters') lmSetRailTab('paneFilters');
   else if (LM_VIZ_TOOLS.includes(tool)) {
     lmSetRailTab('paneViz');
@@ -588,16 +621,9 @@ function lmRevealPane(paneId) {
   if (input) input.focus();
 }
 
-// Fields height in px, clamped so neither section drops below its minimum.
-function lmSetRailFieldsHeight(px, opts) {
-  const rail = lmRailEl();
-  if (!rail) return;
-  const head = rail.querySelector('.pbi-rail-head');
-  const room = rail.clientHeight - (head ? head.offsetHeight : 0) - LM_RAIL_TOP_MIN;
-  const h = Math.max(LM_RAIL_FIELDS_MIN, Math.min(px, room));
-  rail.style.setProperty('--rail-fields-h', h + 'px');
-  if (!opts || opts.remember !== false) lmSaveRailState({ fieldsH: h });
-}
+// Kept for older callers. Fields has its own full-height pane now, so there
+// is no divider to move.
+function lmSetRailFieldsHeight() {}
 
 // How many filters are actually doing something, across the visual, page
 // and report scopes. Shown on the Filters tool, so they stay in view with
@@ -672,86 +698,32 @@ function wireRail() {
   // still sees its state: while something is cross-filtered, Esc clears
   // that first and leaves the pane open.
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !lmRailIsOpen() || lmRailIsPinned()) return;
+    if (e.key !== 'Escape' || !(lmRailIsOpen() || lmFieldsIsOpen()) || lmRailIsPinned()) return;
     if (!rail.offsetParent && !lmRailDrawerMode()) return;               // Report not on screen
     const t = document.activeElement;
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-    if (typing && !rail.contains(t)) return;
+    if (typing && !rail.contains(t) && !(lmFieldsEl() && lmFieldsEl().contains(t))) return;
     if (typeof reportCrossFilter !== 'undefined' && reportCrossFilter) return;
     if (document.querySelector('.lm-popup, .rpt-context-menu, .lm-field-picker, .rpt-add-visual-menu') ||
         [...document.querySelectorAll('.modal-bg')].some(m => m.offsetParent)) return;
-    lmSetRailCollapsed(true);
+    const inFields = lmFieldsEl() && lmFieldsEl().contains(t);
+    // The pane the cursor is in closes; otherwise the tools pane, then Fields.
+    if (inFields || !lmRailIsOpen()) lmSetFieldsOpen(false); else lmSetRailCollapsed(true);
     const back = strip && strip.querySelector('.lm-tool.on, .lm-tool');
-    if (rail.contains(t) && back) back.focus();
+    if ((rail.contains(t) || inFields) && back) back.focus();
   }, true);
 
-  // Divider: drag with the mouse, or focus it and use the arrow keys.
-  const split = document.getElementById('railSplit');
-  if (split) {
-    split.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      split.setPointerCapture(e.pointerId);
-      split.classList.add('dragging');
-      const bottom = rail.getBoundingClientRect().bottom;
-      const move = ev => lmSetRailFieldsHeight(bottom - ev.clientY, { remember: false });
-      const up = ev => {
-        split.classList.remove('dragging');
-        split.removeEventListener('pointermove', move);
-        split.removeEventListener('pointerup', up);
-        split.removeEventListener('pointercancel', up);
-        lmSetRailFieldsHeight(bottom - ev.clientY);
-      };
-      split.addEventListener('pointermove', move);
-      split.addEventListener('pointerup', up);
-      split.addEventListener('pointercancel', up);
-    });
-    split.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      e.preventDefault();
-      const fields = document.getElementById('paneFields');
-      lmSetRailFieldsHeight(fields.offsetHeight + (e.key === 'ArrowUp' ? 24 : -24));
-    });
-    // A remembered height is re-applied once the rail has a real height
-    // (it is 0 while the Report view is hidden), and re-clamped on resize.
-    if (state.fieldsH && typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => {
-        if (!rail.clientHeight) return;
-        const saved = lmRailState().fieldsH;
-        if (saved) lmSetRailFieldsHeight(saved, { remember: false });
-      });
-      ro.observe(rail);
-    }
+  const fieldsClose = document.getElementById('fieldsCloseBtn');
+  if (fieldsClose) {
+    if (typeof icon === 'function') fieldsClose.innerHTML = icon('x');
+    fieldsClose.addEventListener('click', () => lmSetFieldsOpen(false));
   }
-  // Fields folds down to its title, giving the tool above all the height.
-  // Opening Fields from the strip unfolds it.
-  const fieldsHead = document.querySelector('#paneFields .pbi-pane-head');
-  if (fieldsHead && !fieldsHead.querySelector('.pbi-fields-fold')) {
-    const fold = document.createElement('button');
-    fold.type = 'button';
-    fold.className = 'pbi-fields-fold';
-    fieldsHead.appendChild(fold);
-    const paint = () => {
-      const folded = rail.classList.contains('fields-folded');
-      fold.innerHTML = (folded ? 'Show' : 'Hide') + (typeof icon === 'function' ? icon('chevron-down') : '');
-      fold.setAttribute('aria-expanded', String(!folded));
-      fold.title = folded ? 'Show the field list' : 'Hide the field list, to give the pane above more room';
-    };
-    fieldsHead.addEventListener('click', () => lmSetFieldsFolded(!rail.classList.contains('fields-folded')));
-    rail.__paintFold = paint;
-    lmSetFieldsFolded(!!state.fieldsFolded, { remember: false });
-  }
+  const fieldsOpen = state.fieldsOpen !== undefined ? !!state.fieldsOpen : !state.fieldsFolded;
+  lmSetFieldsOpen(lmRailDrawerMode() ? false : fieldsOpen, { remember: false });
   lmUpdateRailFilterCount();
   lmSyncToolStrip();
 }
 
-function lmSetFieldsFolded(folded, opts) {
-  const rail = lmRailEl();
-  if (!rail) return;
-  rail.classList.toggle('fields-folded', !!folded);
-  if (rail.__paintFold) rail.__paintFold();
-  if (!opts || opts.remember !== false) lmSaveRailState({ fieldsFolded: !!folded });
-}
 
 // lumen-shell.js loads after viz-pane.js, so viz-pane's report wiring cannot
 // see wireRail when it runs. Self-wiring here keeps the ordering question

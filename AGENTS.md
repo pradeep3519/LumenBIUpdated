@@ -178,12 +178,14 @@ gets implemented. It applies to every phase after Phase 0.
   `#pbiRail` at that tool; clicking the open tool, the close button or Esc
   shuts it. Unpinned it floats over the canvas (absolute, stops above the
   page bar, canvas does not refit); pinned (`lmSetRailPinned`) it docks and
-  the canvas refits. Fields sits below a divider and can be folded
-  (`lmSetFieldsFolded`). API, all in `lumen-shell.js`: `lmOpenTool(tool)`,
+  the canvas refits. Fields is its own full-height pane (`#pbiFields`)
+  between the tools pane and the strip, opened and closed on its own from
+  the Fields tool (`lmSetFieldsOpen`, `lmFieldsIsOpen`); pin docks both.
+  `lmSetFieldsFolded` and `lmSetRailFieldsHeight` are kept as shims. API,
+  all in `lumen-shell.js`: `lmOpenTool(tool)`,
   `lmSetRailTab(paneViz|paneFilters)`, `lmSetRailCollapsed(bool)` (true =
   shut), `lmRevealPane(id)`, `lmRailIsOpen()`, `lmSyncToolStrip()`. State in
-  `localStorage.lmRail` (`open`, `pinned`, `tab`, `tool`, `fieldsH`,
-  `fieldsFolded`). Browser tests that click visuals near the right edge
+  `localStorage.lmRail` (`open`, `pinned`, `tab`, `tool`, `fieldsOpen`). Browser tests that click visuals near the right edge
   should pin the pane first. Anything that changes which filters are active
   must still end up calling `renderFiltersPane()` or `fltRefreshData()`.
   The gallery is compact (`RPT_COMMON_VISUALS`) with an "All visuals"

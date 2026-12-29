@@ -1777,9 +1777,9 @@ body.ws-readonly .rpt-resize-handle{display:none;}
        Analytics, Interact, Filters and Fields each open it at that tool;
        clicking the open tool again, the close button or Esc puts it away.
        Pinned, it docks beside the canvas the way it used to and the canvas
-       refits. Fields stays inside the pane below a draggable divider,
-       because fields are dragged into the wells, the Filters pane and the
-       canvas. Wired in lumen-shell.js (wireRail). -->
+       refits. Fields is a separate pane beside it (#pbiFields), so fields
+       can be dragged into the wells, the Filters pane and the canvas with
+       both in view. Wired in lumen-shell.js (wireRail). -->
   <div class="pbi-rail" id="pbiRail" role="complementary" aria-label="Report tools">
 
     <div class="pbi-rail-head">
@@ -1809,18 +1809,22 @@ body.ws-readonly .rpt-resize-handle{display:none;}
       </div>
     </section>
 
-    <div class="pbi-rail-split" id="railSplit" role="separator" aria-orientation="horizontal" aria-label="Resize Fields" tabindex="0" title="Drag to resize"></div>
+  </div>
 
+  <!-- Fields: its own full-height pane beside the tools pane (2026-12-29),
+       opened and closed from the Fields tool on its own. It used to share
+       the tools pane under a divider, which left too little of it to use. -->
+  <div class="pbi-fields-pane" id="pbiFields" role="complementary" aria-label="Fields">
+    <div class="pbi-rail-head">
+      <span class="pbi-rail-title">Fields</span>
+      <button type="button" class="pbi-icon-btn" id="fieldsCloseBtn" title="Close Fields" aria-label="Close Fields"></button>
+    </div>
     <section class="pbi-pane pbi-pane-fields" id="paneFields">
-      <div class="pbi-pane-head">
-        <span class="pbi-pane-title">Fields</span>
-      </div>
       <div class="pbi-pane-body">
         <input class="pbi-search" id="rptFieldSearch" type="text" placeholder="Search fields"/>
         <div class="rpt-fields-tree" id="rptFieldsTree"></div>
       </div>
     </section>
-
   </div>
 
   <!-- Icon strip: opens the pane at a tool. Build / Format / Analytics /

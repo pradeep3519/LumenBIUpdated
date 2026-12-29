@@ -33,7 +33,9 @@ const check = (label, cond, detail) => {
   await Promise.all([page.waitForURL(u => !String(u).includes('login'), { timeout: 20000 }), page.click('button[type=submit]')]);
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
   await selectTableAndWait(page, 'sample:FundPerformance');
-  await page.evaluate(() => { lmGoto('report'); newReport({ quiet: true }); lmSetRailTab('paneViz'); });
+  // Pinned: the checks drop onto the canvas and wells, which the floating
+  // panes would cover.
+  await page.evaluate(() => { lmGoto('report'); lmSetRailPinned(true); lmSetRailCollapsed(false); newReport({ quiet: true }); lmSetRailTab('paneViz'); });
   await page.waitForTimeout(700);
   const visuals = () => page.evaluate(() => currentPage().visuals.map(v => ({ id: v.id, type: v.type, rows: v.rows, values: v.values.map(x => x.name), x: v.x, y: v.y, w: v.w, h: v.h, title: v.title })));
   const reset = async () => { acceptNext = true; await page.evaluate(() => { newReport({ quiet: true }); renderReportCanvas(); renderPropertiesPanel(); }); await page.waitForTimeout(500); };

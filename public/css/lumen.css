@@ -523,32 +523,11 @@ body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canva
 }
 
 /* The top section: whichever of Visualizations / Filters is the active tab. */
-.pbi-pane-filters, .pbi-pane-viz { flex: 1 1 auto; min-height: 160px; }
+.pbi-pane-filters, .pbi-pane-viz { flex: 1 1 auto; min-height: 0; }
 .pbi-rail:not([data-tab="paneFilters"]) .pbi-pane-filters,
 .pbi-rail[data-tab="paneFilters"] .pbi-pane-viz { display: none; }
 
-/* Divider between the top section and Fields. */
-.pbi-rail-split {
-  flex: 0 0 auto;
-  height: 6px;
-  margin: -2px 0;
-  position: relative;
-  z-index: 1;
-  cursor: row-resize;
-  background: transparent;
-}
-.pbi-rail-split::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; top: 2px;
-  height: 1px;
-  background: var(--border);
-}
-.pbi-rail-split:hover::after, .pbi-rail-split.dragging::after,
-.pbi-rail-split:focus-visible::after { height: 2px; top: 2px; background: var(--accent); }
-.pbi-rail-split:focus-visible { outline: none; }
 
-.pbi-pane-fields { flex: 0 0 var(--rail-fields-h); min-height: 120px; }
 
 
 
@@ -1791,6 +1770,8 @@ body:not(.drawer-mode) .pbi-rail.pinned.collapsed { display: none; }
 /* Shut, it goes past the strip too, fully off-screen. */
 .drawer-mode .pbi-rail:not(.open) { transform: translateX(calc(100% + 60px)) !important; }
 .drawer-mode .pbi-rail-pin { display: none; }
+/* The strip stays usable above the drawers' backdrop, to switch tools. */
+.drawer-mode .lm-tool-strip { position: relative; z-index: 61; }
 
 .rpt-preview-mode .lm-tool-strip, .lm-viewer-mode .lm-tool-strip { display: none; }
 
@@ -1894,16 +1875,45 @@ body:not(.drawer-mode) .pbi-rail.pinned.collapsed { display: none; }
 .flt-value-row { padding: 4px 8px !important; font-size: 12px; }
 .flt-value-row input { accent-color: var(--primary, var(--accent)); }
 
-/* Fields: fold it down to its title to give the tool above the height. */
-.pbi-fields-fold {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
-  background: none; border: 0; padding: 2px 4px; cursor: pointer; font: inherit; font-size: 11px; color: var(--muted);
-  border-radius: var(--radius-sm, 2px);
+
+
+
+/* ══ Fields as its own pane (2026-12-29) ══════════════════════════════════
+   Full height, beside the tools pane and next to the strip, as Power BI puts
+   Data beside Visualizations. The tools pane moves left of it while it is
+   open. Floating, pinned and drawer behave as the tools pane does. */
+.pbi-fields-pane {
+  display: flex; flex-direction: column; flex-shrink: 0; width: 264px; min-height: 0;
+  background: var(--surface); border-left: 1px solid var(--border);
 }
-.pbi-fields-fold:hover { color: var(--text); background: var(--surface2); }
-.pbi-fields-fold svg { width: 13px; height: 13px; transition: transform .12s; }
-.pbi-rail.fields-folded .pbi-fields-fold svg { transform: rotate(180deg); }
-#paneFields .pbi-pane-head { display: flex; align-items: center; cursor: pointer; }
-.pbi-rail.fields-folded .pbi-pane-fields { flex: 0 0 auto !important; min-height: 0 !important; }
-.pbi-rail.fields-folded .pbi-pane-fields .pbi-pane-body,
-.pbi-rail.fields-folded .pbi-rail-split { display: none; }
+.pbi-fields-pane .pbi-pane-fields { flex: 1 1 auto; min-height: 0; }
+.pbi-fields-pane .pbi-pane-body { padding-top: 10px; }
+.pbi-fields-pane .rpt-fields-tree { flex: 1; overflow-y: auto; }
+
+body:not(.drawer-mode) .pbi-fields-pane:not(.pinned) {
+  position: absolute; top: 0; bottom: 32px; right: 56px; z-index: 41;
+  border-bottom: 1px solid var(--border);
+  box-shadow: -10px 0 28px -12px oklch(25% .02 265 / .32);
+  transition: transform .18s ease, opacity .18s ease, visibility 0s linear 0s;
+}
+body:not(.drawer-mode) .pbi-fields-pane:not(.pinned).collapsed {
+  transform: translateX(14px); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform .16s ease, opacity .16s ease, visibility 0s linear .16s;
+}
+body:not(.drawer-mode) .pbi-fields-pane.pinned.collapsed { display: none; }
+/* With Fields open, a floating tools pane sits to its left; the two read as
+   one surface, so only the outer one keeps the shadow. */
+body:not(.drawer-mode) .rpt-app.fields-open .pbi-rail:not(.pinned) { right: calc(56px + 264px); }
+body:not(.drawer-mode) .rpt-app.fields-open .pbi-fields-pane:not(.pinned) { box-shadow: none; }
+
+/* Below 1280px: both are drawers beside the strip. */
+.drawer-mode .pbi-fields-pane {
+  position: fixed; top: 48px; bottom: 0; right: 56px; z-index: 60; max-width: 82vw;
+  transition: transform .2s ease;
+}
+.drawer-mode .pbi-fields-pane:not(.open) { transform: translateX(calc(100% + 60px)); }
+.drawer-mode .pbi-fields-pane.open { box-shadow: -8px 0 24px var(--overlay); }
+.drawer-mode .rpt-app:has(.pbi-fields-pane.open) .pbi-rail { right: calc(56px + 264px) !important; }
+.drawer-mode .pbi-rail:not(.open) { transform: translateX(calc(100% + 400px)) !important; }
+
+.rpt-preview-mode .pbi-fields-pane, .lm-viewer-mode .pbi-fields-pane { display: none; }

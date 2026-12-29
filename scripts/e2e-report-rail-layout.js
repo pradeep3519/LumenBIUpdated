@@ -69,13 +69,13 @@ const railState = page => page.evaluate(() => {
   check('the pane is one 304px column', s.railW === 304, s.railW);
   check('Build is in front by default', s.tab === 'paneViz' && s.viz && !s.filters, s);
   check('Fields is visible with it', s.fields);
-  check('...and the strip says Build is open', JSON.stringify(s.selected) === '["build"]', s.selected);
+  check('...and the strip says Build is open', JSON.stringify(s.selected.filter(t => t !== 'fields')) === '["build"]', s.selected);
 
   await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
   s = await railState(page);
   check('the Filters tool brings Filters to the front', s.filters && !s.viz, s);
   check('...Fields is still visible', s.fields);
-  check('...and the strip says Filters is open', JSON.stringify(s.selected) === '["filters"]', s.selected);
+  check('...and the strip says Filters is open', JSON.stringify(s.selected.filter(t => t !== 'fields')) === '["filters"]', s.selected);
 
   await page.focus('#rptToolStrip .lm-tool[data-tool="filters"]');
   await page.keyboard.press('ArrowDown');
@@ -121,45 +121,15 @@ const railState = page => page.evaluate(() => {
   check('a field dragged from Fields lands on the page filters', zones.length >= 2 && after === dropped + 1, { zones: zones.length, dropped, after });
   await page.evaluate(() => { fltClearAllFilters(); Object.keys(fltScopeState('page').meta).forEach(f => fltRemoveField('page', f)); });
 
-  console.log('\nDivider\n');
-  // Grab the divider where it is now and drag it to an absolute y (or by dy).
-  const dragSplit = async ({ dy, toY }) => {
-    const b = await page.locator('#railSplit').boundingBox();
-    const x = b.x + b.width / 2, y = b.y + b.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, toY !== undefined ? toY : y + dy, { steps: 5 });
-    await page.mouse.up();
-  };
-  s = await railState(page);
-  const before = s.fieldsH;
-  await dragSplit({ dy: -100 });
-  s = await railState(page);
-  check('dragging the divider up 100px makes Fields about 100px taller', Math.abs(s.fieldsH - before - 100) <= 4, { before, after: s.fieldsH });
-  const dragged = s.fieldsH;
-
-  await page.focus('#railSplit');
-  await page.keyboard.press('ArrowUp');
-  s = await railState(page);
-  check('the divider also moves with the arrow keys', s.fieldsH === dragged + 24, { dragged, now: s.fieldsH });
-
-  await dragSplit({ toY: 0 });
-  s = await railState(page);
-  const topH = s.railH - s.tabsH - s.fieldsH;
-  check('the divider stops before the top pane gets too small', topH >= 158 && (s.viz || s.filters), { topH });
-
-  await dragSplit({ toY: 2000 });
-  s = await railState(page);
-  check('...and before Fields gets too small', s.fieldsH >= 120, s.fieldsH);
-
-  // Put it somewhere distinctive, choose Filters, and reload.
-  await page.evaluate(() => { lmSetRailFieldsHeight(300); lmSetRailTab('paneFilters'); });
+  console.log('\nRemembered across a reload\n');
+  await page.evaluate(() => { lmSetRailTab('paneFilters'); lmSetFieldsOpen(false); });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof rawData !== 'undefined' && rawData.length > 0, null, { timeout: 30000 });
   await openReport(page);
   s = await railState(page);
-  check('the divider position is remembered across a reload', Math.abs(s.fieldsH - 300) <= 1, s.fieldsH);
-  check('...and so is the active tab', s.tab === 'paneFilters', s.tab);
+  check('the open tool is remembered', s.tab === 'paneFilters', s.tab);
+  check('...and so is Fields being shut', await page.evaluate(() => !lmFieldsIsOpen()));
+  await page.evaluate(() => lmSetFieldsOpen(true));
 
   console.log('\nRibbon commands\n');
   await page.evaluate(() => { lmSetRailCollapsed(true); lmRevealPane('paneViz'); });
@@ -197,7 +167,16 @@ const railState = page => page.evaluate(() => {
     pinBtn: getComputedStyle(document.getElementById('railPinBtn')).display,
     head: getComputedStyle(document.querySelector('.pbi-rail-head')).display,
   }));
-  check('the drawer opens with its head and Fields showing, even if the pane was closed', drawer.open && drawer.head !== 'none' && s.fields && s.viz, { drawer, s });
+  check('the drawer opens with its head showing, even if the pane was closed', drawer.open && drawer.head !== 'none' && s.viz, { drawer, s });
+  await page.click('#rptToolStrip .lm-tool[data-tool="fields"]');
+  await page.waitForTimeout(400);
+  const both = await page.evaluate(() => {
+    const f = document.getElementById('pbiFields').getBoundingClientRect(), r = document.getElementById('pbiRail').getBoundingClientRect();
+    return { fieldsOpen: document.getElementById('pbiFields').classList.contains('open'), fieldsOn: f.left < window.innerWidth - 60, toolsRight: Math.round(r.right), fieldsLeft: Math.round(f.left) };
+  });
+  check('...and Fields opens as its own drawer beside it', both.fieldsOpen && both.fieldsOn && both.toolsRight <= both.fieldsLeft + 1, both);
+  await page.click('#fieldsCloseBtn');
+  await page.waitForTimeout(300);
   check('...with no pin (a drawer cannot dock)', drawer.pinBtn === 'none', drawer.pinBtn);
   await page.click('#railCollapseBtn');
   await page.waitForTimeout(400);

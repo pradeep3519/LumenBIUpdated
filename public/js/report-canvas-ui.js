@@ -403,12 +403,16 @@ function buildVisualElement(v) {
     // expected interaction in any BI authoring tool, and previously the
     // ONLY way to add fields was the small wells in the properties panel,
     // which nothing on the canvas pointed a person toward.
-    el.addEventListener('dragover', e => {
+    // "Add AUM to Y Axis": which well this drop will use (report-build-assist.js).
+    // Set on dragenter as well as dragover: a pointer that stops as it
+    // reaches the visual gets no dragover, and the hint should show at once.
+    const markTarget = e => {
       e.preventDefault();
       el.classList.add('drop-target');
-      // "Add AUM to Y Axis": which well this drop will use (report-build-assist.js).
       if (typeof rbaDropHint === 'function' && rbaDrag) el.dataset.dropHint = rbaDropHint(v);
-    });
+    };
+    el.addEventListener('dragenter', markTarget);
+    el.addEventListener('dragover', markTarget);
     el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) { el.classList.remove('drop-target'); delete el.dataset.dropHint; } });
     el.addEventListener('drop', e => {
       e.preventDefault();

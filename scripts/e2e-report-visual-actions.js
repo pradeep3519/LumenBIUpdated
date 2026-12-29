@@ -37,6 +37,9 @@ const check = (label, cond, detail) => {
 
   const ids = await page.evaluate(() => {
     lmGoto('report');
+    // Pinned, so the panes sit beside the visuals these checks click rather
+    // than floating over them.
+    lmSetRailPinned(true); lmSetRailCollapsed(false);
     newReport({ quiet: true });
     addReportVisual('column');
     const c = currentPage().visuals.at(-1);

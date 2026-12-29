@@ -69,8 +69,8 @@ const check = (label, cond, detail) => {
   });
   check('the icon strip has Build, Format, Analytics, Interact, Filters and Fields',
     JSON.stringify(rail.tools) === JSON.stringify(['build', 'format', 'analytics', 'interactions', 'filters', 'fields']), JSON.stringify(rail.tools));
-  check('Fields sits below the active pane, in the same column',
-    rail.viz.height > 0 && rail.fields.height > 0 && rail.fields.y >= rail.viz.y + rail.viz.height - 2 && Math.abs(rail.fields.x - rail.viz.x) < 2,
+  check('Fields is its own full-height pane, beside the tools pane',
+    rail.viz.height > 0 && rail.fields.height > rail.viz.height * 0.8 && rail.fields.x >= rail.viz.x + rail.viz.width - 2,
     JSON.stringify({ viz: rail.viz, fields: rail.fields }));
   check('the pane is 304px wide', Math.round(rail.railBox.width) === 304, rail.railBox.width);
   check('the old single tabbed properties pane is gone', !rail.oldPane && !rail.oldTabs);
@@ -423,7 +423,7 @@ const check = (label, cond, detail) => {
   const fmt = await page.evaluate(() => ({ open: lmRailIsOpen(), tab: reportPropsTab, title: document.getElementById('railTitle').textContent,
     on: [...document.querySelectorAll('#rptToolStrip .lm-tool.on')].map(b => b.dataset.tool) }));
   check('a tool on the strip opens the pane at that tool', fmt.open && fmt.tab === 'format' && fmt.title === 'Format visual', JSON.stringify(fmt));
-  check('...and only that tool reads as on', JSON.stringify(fmt.on) === '["format"]', JSON.stringify(fmt.on));
+  check('...and only that tool reads as on (Fields has its own pane)', JSON.stringify(fmt.on.filter(t => t !== 'fields')) === '["format"]', JSON.stringify(fmt.on));
   await page.click('#rptToolStrip .lm-tool[data-tool="format"]');
   await page.waitForTimeout(300);
   check('clicking the open tool again closes the pane', !(await paneState()).open);
@@ -455,14 +455,34 @@ const check = (label, cond, detail) => {
   await page.waitForTimeout(400);
   check('unpinning lets it float again', (await paneState()).position === 'absolute');
 
-  console.log('\nFields fold\n');
-  await page.click('#paneFields .pbi-fields-fold');
-  const folded = await page.evaluate(() => ({ folded: document.getElementById('pbiRail').classList.contains('fields-folded'),
-    treeShown: document.getElementById('rptFieldsTree').offsetParent !== null, vizH: document.getElementById('paneViz').getBoundingClientRect().height }));
-  check('Hide folds the field list away and gives the room to the tool above', folded.folded && !folded.treeShown && folded.vizH > 500, JSON.stringify(folded));
+  console.log('\nFields pane\n');
+  const fp = () => page.evaluate(() => {
+    const f = document.getElementById('pbiFields'), r = document.getElementById('pbiRail');
+    const fb = f.getBoundingClientRect(), rb = r.getBoundingClientRect();
+    return { fieldsOpen: lmFieldsIsOpen(), toolsOpen: lmRailIsOpen(), fieldsVisible: getComputedStyle(f).visibility !== 'hidden' && Number(getComputedStyle(f).opacity) > 0.5,
+      fieldsLeft: Math.round(fb.left), toolsRight: Math.round(rb.right), on: [...document.querySelectorAll('#rptToolStrip .lm-tool.on')].map(b => b.dataset.tool) };
+  });
+  let f = await fp();
+  const toolsRightBefore = f.toolsRight;
+  check('Fields is open with the tools pane, and both read as on in the strip', f.fieldsOpen && f.toolsOpen && f.on.includes('fields') && f.on.includes('build'), f);
+  check('...the tools pane sits to its left, not under it', f.toolsRight <= f.fieldsLeft + 1, f);
   await page.click('#rptToolStrip .lm-tool[data-tool="fields"]');
-  check('the Fields tool unfolds it and puts the cursor in its search', await page.evaluate(() =>
-    !document.getElementById('pbiRail').classList.contains('fields-folded') && document.activeElement && document.activeElement.id === 'rptFieldSearch'));
+  await page.waitForTimeout(300);
+  f = await fp();
+  check('the Fields tool closes Fields on its own, leaving the tools pane open', !f.fieldsOpen && !f.fieldsVisible && f.toolsOpen, f);
+  const slid = await page.evaluate(() => Math.round(document.getElementById('pbiRail').getBoundingClientRect().right));
+  check('...and the tools pane moves up to the strip', slid > toolsRightBefore + 200, { before: toolsRightBefore, after: slid });
+  await page.click('#rptToolStrip .lm-tool[data-tool="fields"]');
+  await page.waitForTimeout(300);
+  check('clicking it again opens Fields and puts the cursor in its search', await page.evaluate(() =>
+    lmFieldsIsOpen() && document.activeElement && document.activeElement.id === 'rptFieldSearch'));
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+  await page.waitForTimeout(300);
+  f = await fp();
+  check('closing the tools pane leaves Fields open', !f.toolsOpen && f.fieldsOpen && f.fieldsVisible, f);
+  await page.click('#fieldsCloseBtn');
+  check('Fields has its own close button', !(await fp()).fieldsOpen);
+  await page.evaluate(() => { lmSetFieldsOpen(true); lmOpenTool('build'); });
 
   console.log('\nPage tabs\n');
   const pagebar = await page.evaluate(() => {
@@ -648,11 +668,12 @@ const check = (label, cond, detail) => {
   const opened = await page.evaluate(() => {
     const rail = document.getElementById('pbiRail');
     const r = rail.getBoundingClientRect();
-    const panes = [...rail.querySelectorAll('.pbi-pane')].map(p => Math.round(p.getBoundingClientRect().y));
-    return { left: Math.round(r.left), width: Math.round(r.width), stacked: panes[0] < panes[1] && panes[1] < panes[2], panes };
+    const viz = document.getElementById('paneViz').getBoundingClientRect();
+    return { left: Math.round(r.left), width: Math.round(r.width), vizH: Math.round(viz.height), height: Math.round(r.height),
+      fieldsOutside: !rail.contains(document.getElementById('paneFields')) };
   });
   check('the drawer slides in over the canvas', opened.left < 1100 - 10, JSON.stringify(opened));
-  check('inside the drawer the three panes stack instead of squeezing', opened.stacked, JSON.stringify(opened));
+  check('inside the drawer the tools pane has the full height (Fields is its own drawer)', opened.fieldsOutside && opened.vizH > opened.height * 0.7, JSON.stringify(opened));
   await page.setViewportSize({ width: 1600, height: 950 });
   await page.waitForTimeout(500);
 
