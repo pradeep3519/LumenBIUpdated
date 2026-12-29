@@ -188,7 +188,7 @@ async function selectDataTable(key) {
     return;
   }
 
-  dataViewTableData = { rows: dataResult.data || [], numeric: fieldsResult.numeric || [], dimensions: fieldsResult.dimensions || [] };
+  dataViewTableData = { rows: dataResult.data || [], numeric: fieldsResult.numeric || [], dimensions: fieldsResult.dimensions || [], truncated: !!dataResult.truncated, totalRows: dataResult.totalRows };
   dataViewState = dataViewTableData.rows.length ? 'success' : 'no-rows';
   renderDataPreview();
   // The panel was last drawn in the 'loading' state, so without this it kept
@@ -213,6 +213,8 @@ function dataViewCachedSource(key) {
     : c.rows.map(r => { const o = {}; keep.forEach(k => { o[k] = r[k]; }); return o; });
   return {
     rows,
+    truncated: !!c.truncated,
+    totalRows: c.totalRows,
     numeric: (c.numeric || []).filter(n => !computed.has(n)),
     dimensions: (c.dimensions || []).filter(n => !computed.has(n)),
   };
@@ -271,6 +273,8 @@ function renderDataPreview() {
   if (searchInput) searchInput.disabled = false;
 
   const { rows, numeric } = dataViewTableData;
+  const sampleNotice = dataViewTableData.truncated
+    ? `Preview sample: ${rows.length.toLocaleString()} rows loaded. Search, filters and column statistics apply to these rows only.` : '';
   const meta = availableTables.find(t => t.key === dataViewSelectedTable);
   const cols = rows.length ? Object.keys(rows[0]) : (meta ? [...numeric, ...dataViewTableData.dimensions] : []);
 
@@ -282,6 +286,9 @@ function renderDataPreview() {
 
   // 'success' from here down.
   if (statusEl) statusEl.textContent = `Connected \u00b7 ${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'} \u00b7 ${cols.length} field${cols.length === 1 ? '' : 's'}`;
+  if (sampleNotice) {
+    if (statusEl) statusEl.textContent = sampleNotice;
+  }
 
   let filtered = rows;
   if (dataViewSearchQuery) {
@@ -304,7 +311,8 @@ function renderDataPreview() {
   }
   const shown = filtered.slice(0, DATA_VIEW_ROW_LIMIT);
 
-  let html = `<div style="font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+  let html = sampleNotice ? `<div role="status" style="font-size:12px;color:var(--warning);margin-bottom:8px;">${sampleNotice}</div>` : '';
+  html += `<div style="font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:8px;">
     <span>Showing ${shown.length.toLocaleString()} of ${filtered.length.toLocaleString()}${filtered.length !== rows.length ? ` (filtered from ${rows.length.toLocaleString()})` : ''}</span>
     ${activeFilterCount ? `<span style="color:var(--accent);cursor:pointer;" id="dgClearFilters">${activeFilterCount} column filter${activeFilterCount === 1 ? '' : 's'} active \u2014 clear</span>` : ''}
   </div>`;

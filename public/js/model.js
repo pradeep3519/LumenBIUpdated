@@ -83,7 +83,7 @@ async function fetchTableForModel(key) {
     if (typeof renderModelCanvas === 'function' && document.getElementById('modelCanvas')) renderModelCanvas();
   }
   const dj = await fetchApi('/api/data' + q);
-  tableCache[key] = { rows: dj.data || [], numeric: fj.numeric || [], dimensions: fj.dimensions || [], rowsPending: false };
+  tableCache[key] = { rows: dj.data || [], numeric: fj.numeric || [], dimensions: fj.dimensions || [], truncated: !!dj.truncated, totalRows: dj.totalRows, rowsPending: false };
   if (typeof renderModelCanvas === 'function' && document.getElementById('modelCanvas')) renderModelCanvas();
   return tableCache[key];
 }

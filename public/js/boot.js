@@ -287,6 +287,8 @@ async function boot() {
         rows: rawData,
         numeric: fields.numeric || [],
         dimensions: fields.dimensions || [],
+        truncated: !!dj.truncated,
+        totalRows: dj.totalRows,
         rowsPending: false,
       };
       if (typeof invalidateDaxModel === 'function') invalidateDaxModel();

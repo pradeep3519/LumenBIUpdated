@@ -1,5 +1,8 @@
 # Project status
 
+- Data preview now identifies truncated samples and limits its statistics and
+  filters to the loaded rows. The flag follows cached table rows as well.
+
 Last updated: 2026-12-21. Read this first in a new session, then continue
 from "Next action".
 
