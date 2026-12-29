@@ -248,24 +248,62 @@ router.post('/api/logout', async (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
 });
 
-// Lets someone attach (or re-attach) database credentials mid-session —
-// e.g. after an admin grants them a SQL login, without signing out.
+// Lets someone signed in on an app account attach their own SQL login
+// mid-session, so their queries run under their own permissions without
+// signing out. The rules, each closing a way this could go wrong:
+//   - App-account sessions only. A session that signed in with a SQL login
+//     already runs as that login; swapping it for another, or dropping it
+//     (and landing on the shared service account, which may read more) is
+//     done by signing out and in.
+//   - Only when this instance has a database to connect to.
+//   - Failed attempts count toward the same throttle as sign-in, keyed by
+//     the SQL login, so this is no side door for guessing passwords.
+//   - The new login is opened on its own first and only replaces the
+//     current one once it works: a mistyped password leaves the session on
+//     whatever it had.
 router.post('/api/sql-connect', async (req, res) => {
   if (!req.session || !req.session.user) return res.status(401).json({ error: 'Not signed in.' });
+  if (req.session.user.source === 'sql') {
+    return res.status(409).json({ error: 'You are already signed in with a SQL login. To use a different one, sign out and sign in with it.' });
+  }
+  if (!env.db.database) return res.status(400).json({ error: 'This instance has no SQL Server to connect to.' });
   const { sqlUsername, sqlPassword } = req.body || {};
   if (!sqlUsername || !sqlPassword) {
     return res.status(400).json({ error: 'A SQL username and password are required.' });
   }
-  try {
-    await userPools.openForSession(req.sessionID, sqlUsername, sqlPassword);
-    res.json({ ok: true, connected: true, as: sqlUsername });
-  } catch (e) {
-    res.status(400).json({ error: e.message });
+  const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+  const throttleKey = 'sql-connect:' + sqlUsername;
+  const waitSeconds = loginThrottle.check(ip, throttleKey);
+  if (waitSeconds) {
+    res.set('Retry-After', String(waitSeconds));
+    const minutes = Math.ceil(waitSeconds / 60);
+    return res.status(429).json({ error: `Too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` });
   }
+  const probeId = req.sessionID + ':sql-connect';
+  try {
+    await userPools.openForSession(probeId, sqlUsername, sqlPassword, { connectionTimeout: env.loginProbeTimeoutMs });
+  } catch (e) {
+    await userPools.closeForSession(probeId);
+    // An unreachable server says nothing about the password, so it is not
+    // counted as a wrong guess, and it is not a 401 (that means "signed out").
+    if (e.kind === 'unreachable') return res.status(503).json({ error: e.message });
+    loginThrottle.recordFailure(ip, throttleKey);
+    return res.status(400).json({ error: e.message || 'SQL Server rejected those credentials.' });
+  }
+  loginThrottle.recordSuccess(ip, throttleKey);
+  await userPools.closeForSession(req.sessionID);
+  userPools.rekeySession(probeId, req.sessionID);
+  req.session.sqlAttached = sqlUsername;
+  res.json({ ok: true, connected: true, as: sqlUsername });
 });
 
 router.post('/api/sql-disconnect', async (req, res) => {
+  if (!req.session || !req.session.user) return res.status(401).json({ error: 'Not signed in.' });
+  if (req.session.user.source === 'sql') {
+    return res.status(409).json({ error: 'Your SQL login is how you signed in. Sign out to stop using it.' });
+  }
   await userPools.closeForSession(req.sessionID);
+  delete req.session.sqlAttached;
   res.json({ ok: true, connected: false });
 });
 
@@ -275,6 +313,15 @@ router.get('/api/me', (req, res) => {
     user,
     sqlConnection: {
       connected: userPools.hasPool(req.sessionID),
+      // The SQL login queries run as, when there is one.
+      as: userPools.hasPool(req.sessionID) ? userPools.loginFor(req.sessionID) : null,
+      // Whether "Use my SQL login" makes sense here: an app-account session
+      // on an instance that has a database.
+      attachable: !!(user && user.source !== 'sql' && env.db.database),
+      // Attached earlier, pool since closed: queries are refused until they
+      // reconnect or stop using it (services/connectionFor.js).
+      detached: !!(req.session && req.session.sqlAttached && !userPools.hasPool(req.sessionID)),
+      attachedAs: (req.session && req.session.sqlAttached) || null,
       // 'sql'   — signed in with their own database login, own permissions
       // 'local' — signed in locally, queries run on the shared app account
       source: user ? user.source || 'local' : null,

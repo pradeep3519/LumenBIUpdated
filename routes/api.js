@@ -189,6 +189,7 @@ router.get('/api/data', async (req, res) => {
       refreshed: new Date().toISOString(),
     });
   } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     if (isPermissionError(e)) {
       return res.status(403).json({ error: `Your SQL login does not have permission to read this data. (${e.message})` });
     }
@@ -230,6 +231,7 @@ router.post('/api/query', async (req, res) => {
     rows = toDateSafe(rows);
     res.json({ rows, ...inferColumnTypes(rows), elapsedMs: Date.now() - started, truncated, maxRows: MAX_QUERY_ROWS, ranAs: perUser ? identity : null });
   } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     if (isPermissionError(e)) return res.status(403).json({ error: e.message });
     console.error('[/api/query]', e.message);
     res.status(500).json({ error: e.message });
@@ -255,6 +257,7 @@ router.post('/api/query/explain', async (req, res) => {
     const planRows = recordsets.length ? recordsets[recordsets.length - 1] : [];
     res.json({ plan: toDateSafe(planRows || []) });
   } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     if (isPermissionError(e)) return res.status(403).json({ error: e.message });
     console.error('[/api/query/explain]', e.message);
     res.status(500).json({ error: e.message });

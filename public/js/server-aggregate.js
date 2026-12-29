@@ -96,7 +96,7 @@ async function postAggregate(body) {
       // login was refused. Surface it rather than quietly falling back to
       // the shared account's data, which would show them rows they are not
       // entitled to see.
-      if (res.status === 403) {
+      if (res.status === 403 || json.code === 'sql-detached') {
         showToast(json.error, 'error');
         lastAggregateInfo = { used: false, why: 'permission denied', denied: true };
         renderAggregateIndicator();

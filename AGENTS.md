@@ -118,6 +118,18 @@ gets implemented. It applies to every phase after Phase 0.
   `services/connectionFor.js`.** Never call `getPool()` from a route that
   runs a query for a user: it is the shared service account and ignores the
   person's own SQL permissions. `scripts/test-sql-routes.js` checks this.
+- **"Use my SQL login" (user menu, `/api/sql-connect`, 2026-12-29).** An
+  app-account session can attach its own SQL login so queries run under it.
+  Only when `env.db.database` is set and the session did not sign in with a
+  SQL login (that one can neither swap nor disconnect: 409). Failed attempts
+  go through `loginThrottle`; the login is opened under a probe id and only
+  replaces the current pool once it works. `req.session.sqlAttached` records
+  it, and once set `connectionFor` refuses to run (409, `sql-detached`) if
+  the pool has gone, rather than using the shared account. Identity for the
+  row cache is the pool's SQL login (`userPools.loginFor`), not the app
+  username. Tests: `test-sql-connect.js` (server, stubbed pools),
+  `e2e-sql-login.js` (page, server answers stood in, since sample mode has
+  no SQL Server).
 - **Uploads belong to a workspace.** Any route that reads rows for a table
   key must check `tableAccess.canReadTable(key, user)`
   (`services/tableAccess.js`) and answer "Unknown table" when it fails.

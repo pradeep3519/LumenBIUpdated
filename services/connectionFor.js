@@ -20,8 +20,20 @@ const SHARED_IDENTITY = 'shared-service-account';
 async function connectionFor(req) {
   const sid = req.sessionID;
   if (sid && userPools.hasPool(sid)) {
+    // The SQL login, not the app username: they differ when a local account
+    // has attached its own login, and the row cache is keyed by this.
     const user = req.session && req.session.user;
-    return { pool: userPools.getPoolForSession(sid), identity: (user && user.username) || sid, perUser: true };
+    const login = typeof userPools.loginFor === 'function' ? userPools.loginFor(sid) : null;
+    return { pool: userPools.getPoolForSession(sid), identity: login || (user && user.username) || sid, perUser: true };
+  }
+  // A local account that attached its own SQL login expects its own
+  // permissions. If that pool has gone (idle timeout, restart), running on
+  // the shared account instead could show rows the login was refused, so
+  // nothing runs until they reconnect or choose to stop using it.
+  const attached = req.session && req.session.sqlAttached;
+  if (attached) {
+    throw Object.assign(new Error(`Your SQL login ${attached} was disconnected, so nothing was run. Connect it again from the user menu, or stop using it there.`),
+      { status: 409, code: 'sql-detached' });
   }
   return { pool: await getPool(), identity: SHARED_IDENTITY, perUser: false };
 }

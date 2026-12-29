@@ -101,6 +101,14 @@ function hasPool(sessionId) {
   return pools.has(sessionId);
 }
 
+// The SQL login a session's pool runs as. Usually the app username, but a
+// local account can attach a different SQL login (/api/sql-connect), and
+// anything keyed by "who ran this" (the row cache) must use the login.
+function loginFor(sessionId) {
+  const entry = pools.get(sessionId);
+  return entry ? entry.username : null;
+}
+
 function getPoolForSession(sessionId) {
   const entry = pools.get(sessionId);
   if (!entry) return null;
@@ -145,6 +153,6 @@ function stats() {
 }
 
 module.exports = {
-  openForSession, closeForSession, getPoolForSession, hasPool, rekeySession,
+  openForSession, closeForSession, getPoolForSession, hasPool, loginFor, rekeySession,
   stats, sweepIdlePools,
 };

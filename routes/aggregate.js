@@ -57,6 +57,7 @@ router.post('/api/aggregate', async (req, res) => {
       sql: built.sql,
     });
   } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, code: e.code });
     const msg = String(e.message || 'Aggregation failed.');
     // A permission error is expected and meaningful once people use their own
     // logins — it means SQL Server did its job. Report it as such rather than
@@ -77,7 +78,7 @@ router.get('/api/aggregate/capability', async (req, res) => {
   res.json({
     available: !!env.db.database,
     perUserConnection: userPools.hasPool(req.sessionID),
-    identity: userPools.hasPool(req.sessionID) ? req.session.user.username : null,
+    identity: userPools.hasPool(req.sessionID) ? (userPools.loginFor(req.sessionID) || req.session.user.username) : null,
   });
 });
 

@@ -16,6 +16,7 @@ async function initAuthUI() {
         if (dsBtn) dsBtn.style.display = 'inline-flex';
       }
       renderIdentity(json.user, json.sqlConnection || {});
+      renderSqlLoginItems(json.user, json.sqlConnection || {});
     }
   } catch (e) {
     console.error('Could not load session info:', e);
@@ -41,16 +42,112 @@ function renderIdentity(user, conn) {
   nameEl.textContent = user.username;
   nameEl.title = user.username + ' \u00b7 ' + (user.role || 'member');
 
-  const viaSql = conn.source === 'sql' && conn.connected;
+  const viaSql = !!conn.connected;
+  const attached = viaSql && conn.source !== 'sql';
   srcEl.className = 'lm-identity-src' + (viaSql ? '' : ' shared');
   const where = conn.server ? conn.server + (conn.database ? ' / ' + conn.database : '') : 'this instance';
-  srcEl.innerHTML = '<span class="dot"></span>'
-    + (viaSql
-      ? 'SQL Server login \u00b7 your own permissions'
-      : (conn.server ? 'App account \u00b7 shared database login' : 'App account'));
+  srcEl.innerHTML = '<span class="dot"></span>' + escHtml(viaSql
+    ? (attached ? 'SQL login ' + (conn.as || '') + ' \u00b7 your own permissions' : 'SQL Server login \u00b7 your own permissions')
+    : conn.detached ? 'SQL login ' + (conn.attachedAs || '') + ' disconnected'
+    : (conn.server ? 'App account \u00b7 shared database login' : 'App account'));
   srcEl.title = viaSql
-    ? 'Signed in with your database login on ' + where + '. Queries run as you, so SQL Server\u2019s table permissions decide what you can read.'
-    : 'Signed in with an account held by this app. Queries run on the shared application login, not your own database permissions.';
+    ? 'Queries run as ' + (conn.as || user.username) + ' on ' + where + ', so SQL Server\u2019s table permissions decide what you can read.'
+    : conn.detached
+      ? 'Your SQL login was disconnected (it was idle, or the server restarted). Nothing runs against the database until you connect it again or stop using it.'
+      : 'Signed in with an account held by this app. Queries run on the shared application login, not your own database permissions.';
+}
+
+// "Use my SQL login": offered to an app-account session on an instance with
+// a database, so its queries can run under the person's own permissions
+// without signing out (POST /api/sql-connect). The password goes straight
+// to the server and is never kept in the page.
+function renderSqlLoginItems(user, conn) {
+  const host = document.getElementById('lmSqlLoginItems');
+  if (!host) return;
+  const attached = conn.connected && conn.source !== 'sql';
+  const items = [];
+  if (conn.attachable && !attached) items.push(['lmSqlConnectBtn', 'database', conn.detached ? 'Reconnect SQL login\u2026' : 'Use my SQL login\u2026']);
+  if (attached || conn.detached) items.push(['lmSqlDisconnectBtn', 'x', 'Stop using SQL login']);
+  host.innerHTML = items.map(([id, ic, label]) =>
+    `<button class="user-menu-item" id="${id}">${icon(ic)}<span>${escHtml(label)}</span></button>`).join('');
+  const c = document.getElementById('lmSqlConnectBtn');
+  const hideMenu = () => { const dd = document.getElementById('userMenuDropdown'); if (dd) dd.style.display = 'none'; };
+  if (c) c.addEventListener('click', () => { hideMenu(); openSqlLoginDialog(conn.attachedAs || '', conn); });
+  const d = document.getElementById('lmSqlDisconnectBtn');
+  if (d) d.addEventListener('click', async () => {
+    hideMenu();
+    const res = await fetch('/api/sql-disconnect', { method: 'POST' });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(json.error || 'Could not stop using the SQL login.', 'error'); return; }
+    showToast('Queries now run on the shared application login', 'info');
+    await afterSqlLoginChange();
+  });
+}
+
+function openSqlLoginDialog(prefill, conn) {
+  document.querySelectorAll('.lm-sql-login-dialog').forEach(el => el.remove());
+  const where = conn && conn.server
+    ? conn.server + (conn.database ? ' / ' + conn.database : '') : 'this instance\u2019s database';
+  const modal = document.createElement('div');
+  modal.className = 'modal-bg lm-sql-login-dialog';
+  modal.style.display = 'flex';
+  modal.innerHTML = `<form class="modal" style="width:360px;" autocomplete="on">
+    <h3 style="margin-bottom:6px;">Use my SQL login</h3>
+    <p class="model-hint" style="margin:0 0 12px;">Queries will run as this login on ${escHtml(where)}, so SQL Server\u2019s own permissions decide what you can read. You stay signed in as ${escHtml((document.getElementById('lmIdentityName') || {}).textContent || 'yourself')}.</p>
+    <label class="rpt-props-label" for="lmSqlUser">SQL login</label>
+    <input class="field-search" id="lmSqlUser" name="username" autocomplete="username" value="${escAttr(prefill)}" style="width:100%;margin-bottom:8px;"/>
+    <label class="rpt-props-label" for="lmSqlPass">Password</label>
+    <input class="field-search" id="lmSqlPass" name="password" type="password" autocomplete="current-password" style="width:100%;"/>
+    <div class="lm-sql-login-error" role="alert" style="color:var(--danger);font-size:12px;min-height:16px;margin-top:8px;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+      <button type="button" class="btn btn-ghost btn-sm" data-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary btn-sm" data-ok>Connect</button>
+    </div></form>`;
+  document.body.appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector('[data-cancel]').addEventListener('click', close);
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  (prefill ? modal.querySelector('#lmSqlPass') : modal.querySelector('#lmSqlUser')).focus();
+  modal.querySelector('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const user = modal.querySelector('#lmSqlUser').value.trim();
+    const passEl = modal.querySelector('#lmSqlPass');
+    const errEl = modal.querySelector('.lm-sql-login-error');
+    if (!user || !passEl.value) { errEl.textContent = 'Enter the SQL login and its password.'; return; }
+    const ok = modal.querySelector('[data-ok]');
+    ok.disabled = true; ok.textContent = 'Connecting\u2026'; errEl.textContent = '';
+    let res, json = {};
+    try {
+      res = await fetch('/api/sql-connect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sqlUsername: user, sqlPassword: passEl.value }) });
+      json = await res.json().catch(() => ({}));
+    } catch (err) { json = { error: 'Could not reach the server.' }; }
+    passEl.value = '';
+    if (!res || !res.ok) {
+      ok.disabled = false; ok.textContent = 'Connect';
+      errEl.textContent = json.error || 'Could not connect.';
+      passEl.focus();
+      return;
+    }
+    close();
+    showToast(`Queries now run as ${json.as}`, 'ok');
+    await afterSqlLoginChange();
+  });
+}
+
+// Everything loaded so far was read as the previous login, so it goes and
+// the current table is read again under the new one.
+async function afterSqlLoginChange() {
+  try {
+    const json = await (await fetch('/api/me')).json();
+    if (json.user) { renderIdentity(json.user, json.sqlConnection || {}); renderSqlLoginItems(json.user, json.sqlConnection || {}); }
+  } catch (_) { /* the menu keeps its last state */ }
+  if (typeof tableCache !== 'undefined') Object.keys(tableCache).forEach(k => { delete tableCache[k]; });
+  if (typeof transformSourceCache !== 'undefined') Object.keys(transformSourceCache).forEach(k => { delete transformSourceCache[k]; });
+  if (typeof invalidateModelCache === 'function') invalidateModelCache();
+  if (typeof loadTableList === 'function') await loadTableList();
+  if (typeof boot === 'function') await boot();
 }
 
 function initUploadUI() {
