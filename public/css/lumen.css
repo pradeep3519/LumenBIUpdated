@@ -2476,4 +2476,10 @@ html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0
 #overviewViewWrap .ov-sug:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); color: var(--accent); }
 #overviewViewWrap .ov-ask-input input { background: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px); }
 #overviewViewWrap .ov-ask-input input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
-@media (max-width: 1100px) { #overviewViewWrap .ov-ask { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 20px; } }
+/* Below 1180px the page is one column (see .ov-page above): Ask a question
+   moves under the catalogue, and the stats wrap two to a row. */
+@media (max-width: 1180px) {
+  #overviewViewWrap .ov-ask { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 20px; }
+  #overviewViewWrap .ov-stat:nth-child(odd) { border-left: 0; padding-left: 2px; }
+  #overviewViewWrap .ov-stat:nth-child(n+3) { border-top: 1px solid var(--border); }
+}
