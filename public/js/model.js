@@ -650,7 +650,7 @@ function buildModelCard(card) {
   rows.textContent = meta && !meta.rowsPending ? meta.rows.length.toLocaleString() : '…';
   const del = document.createElement('span');
   del.className = 'mdl-card2-del';
-  del.textContent = '\u00d7';
+  del.innerHTML = icon('x', { size: 13 });
   del.title = 'Remove from model';
   del.addEventListener('mousedown', e => e.stopPropagation());
   del.addEventListener('click', e => { e.stopPropagation(); removeModelCard(card.table); });
@@ -676,7 +676,16 @@ function buildModelCard(card) {
     const isColSelected = selectedColumnForProps && selectedColumnForProps.table === card.table && selectedColumnForProps.col === c;
     d.className = (isLinking ? 'linking-from ' : '') + (isColSelected ? 'col-props-selected ' : '') + (joinCols.has(c) ? 'keycol' : (isNum ? 'numcol' : ''));
     // The key marker is the registry icon, not an emoji (see CLAUDE.md).
-    d.innerHTML = (joinCols.has(c) ? icon('key', { size: 11 }) + ' ' : (isNum ? '# ' : 'A ')) + escHtml(c);
+    // Type icons are Report's (rptFieldKind), so a field looks the same in
+    // Fields and here. Asked only once the rows are in: a kind worked out
+    // from no rows would be cached as text for good.
+    const kind = joinCols.has(c) ? 'key'
+      : (meta && !meta.rowsPending && typeof rptFieldKind === 'function') ? rptFieldKind(c, card.table, isNum, false)
+      : (isNum ? 'number' : 'text');
+    d.dataset.kind = kind;
+    const ic = kind === 'key' ? icon('key', { size: 12 })
+      : (typeof rptKindIconHtml === 'function' ? rptKindIconHtml(kind) : icon(isNum ? 'sigma' : 'type', { size: 12 }));
+    d.innerHTML = `<span class="mdl-col-ic">${ic}</span><span class="mdl-col-nm">${escHtml(c)}</span>`;
     d.title = 'Click to link this column to a column on another table \u2014 right-click for column properties';
     d.addEventListener('click', e => { e.stopPropagation(); handleColumnClick(card.table, c); });
     d.addEventListener('contextmenu', e => {

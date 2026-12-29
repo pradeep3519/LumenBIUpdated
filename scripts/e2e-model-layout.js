@@ -75,6 +75,16 @@ const isKey = s => /^[a-z]+:/.test(s);
   }));
   check('join-key columns use the registry icon', glyphs.keyIcon, glyphs);
   check('no emoji anywhere in the Model workspace', glyphs.emoji.length === 0, glyphs);
+  const cols = await wide.page.evaluate(() => {
+    const card = [...document.querySelectorAll('#modelCanvas .mdl-card2')].find(c => c.dataset.table === 'sample:Holdings');
+    const rows = [...card.querySelectorAll('.mdl-card2-body > div')];
+    return { h: card.offsetHeight, kinds: rows.map(r => r.dataset.kind),
+      icons: rows.every(r => !!r.querySelector('.mdl-col-ic svg')),
+      letters: rows.some(r => /^[#A] /.test(r.textContent)) };
+  });
+  check('columns carry Report\'s type icons, not "#" and "A"', cols.icons && !cols.letters
+    && cols.kinds.includes('number') && cols.kinds.some(k => k === 'text' || k === 'key'), cols);
+  check('...and the card keeps the 150px height relationship lines assume', Math.abs(cols.h - 150) <= 2, 'height=' + cols.h);
   await wide.page.evaluate(() => lmNewRelationship());
   await wide.page.waitForTimeout(300);
   const modal = await wide.page.evaluate(() => {

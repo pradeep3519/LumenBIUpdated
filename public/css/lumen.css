@@ -2226,3 +2226,55 @@ body:not(.lm-viewer-mode) #pivotViewWrap:not(.rpt-preview-mode) .rpt-visual:not(
 }
 #dataViewWrap .field-search:hover { border-color: color-mix(in oklch, var(--border) 55%, var(--muted)); }
 #dataViewWrap .field-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Model without boxes (2026-12-29). The canvas was graph paper, every
+   table card had a tinted header strip and a heavy border, columns were
+   marked with "#" and "A", and the explorer list was grey slabs. Now dots
+   at the grid points, cards with a hairline and a soft shadow and a plain
+   header, Report's type icons on each column (rptFieldKind), and the list
+   and search as in Data. Scoped to #modelViewWrap.
+   ══════════════════════════════════════════════════════════════════════════ */
+#modelViewWrap .mdl-canvas-wrap {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, color-mix(in oklab, var(--muted) 40%, transparent) 1px, transparent 1.4px);
+  background-size: 22px 22px; background-position: -11px -11px;
+}
+#modelViewWrap .mdl-canvas-empty h3, #modelViewWrap .mdl-canvas-empty p { background: var(--bg); padding: 0 6px; }
+
+#modelViewWrap .mdl-card2 { border: 1px solid var(--border); border-radius: 6px; background: var(--lm-surface);
+  box-shadow: 0 1px 2px oklch(25% .02 265/.06), 0 4px 12px oklch(25% .02 265/.07); }
+html[data-theme="dark"] #modelViewWrap .mdl-card2 { box-shadow: 0 1px 3px oklch(0 0 0/.4), 0 6px 16px oklch(0 0 0/.3); }
+#modelViewWrap .mdl-card2.hovered { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 16px oklch(25% .02 265/.1); }
+#modelViewWrap .mdl-card2-head { background: none; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--border); }
+#modelViewWrap .mdl-card2-name { font-size: 12.5px; }
+#modelViewWrap .mdl-card2-del { display: inline-flex; padding: 2px; border-radius: var(--radius-sm, 2px); opacity: 0; transition: opacity .12s; }
+#modelViewWrap .mdl-card2:hover .mdl-card2-del, #modelViewWrap .mdl-card2-del:focus-visible { opacity: 1; }
+#modelViewWrap .mdl-card2-del:hover { background: var(--surface2); }
+/* Six whole rows, then it scrolls: 18px a row, 2px top and bottom, 112px
+   as before, so the card stays the 150px that relationship lines assume
+   (CH in model.js). */
+#modelViewWrap .mdl-card2-body { padding: 2px 6px; color: var(--text); font-size: 11.5px; height: 112px; }
+#modelViewWrap .mdl-card2-body > div { display: flex; align-items: center; gap: 6px; padding: 2px 6px; height: 18px; box-sizing: border-box; line-height: 14px; margin: 0; border-radius: var(--radius-sm, 2px); }
+#modelViewWrap .mdl-card2-body > div:hover { background: color-mix(in oklch, var(--surface2) 65%, transparent); }
+#modelViewWrap .mdl-col-ic { display: inline-flex; flex-shrink: 0; color: var(--muted); }
+#modelViewWrap .mdl-col-ic svg { width: 12px; height: 12px; }
+#modelViewWrap .mdl-card2-body > div[data-kind="number"] .mdl-col-ic { color: var(--accent); }
+#modelViewWrap .mdl-card2-body > div[data-kind="date"] .mdl-col-ic { color: var(--chart-2); }
+#modelViewWrap .mdl-card2-body > div.keycol .mdl-col-ic { color: var(--accent); }
+#modelViewWrap .mdl-col-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#modelViewWrap .mdl-card2-body > div.numcol { color: var(--text); }
+#modelViewWrap .mdl-card2-body > div.linking-from .mdl-col-ic { color: inherit; }
+
+#modelViewWrap .mdl-tbl-item { background: none; border: 0; border-radius: var(--radius-sm, 2px); padding: 6px 8px; }
+#modelViewWrap .mdl-tbl-item:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); border-color: transparent; }
+#modelViewWrap .mdl-tbl-item.selected { background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--accent); }
+#modelViewWrap .mdl-tbl-item.used { opacity: .5; }
+#modelViewWrap .mdl-tbl-item .mdl-tbl-name { font-weight: 500; }
+#modelViewWrap .field-search {
+  background-color: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
+  padding: 6px 9px 6px 30px; font-size: 12.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
+}
+#modelViewWrap .field-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }

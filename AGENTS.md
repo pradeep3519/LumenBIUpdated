@@ -122,7 +122,9 @@ gets implemented. It applies to every phase after Phase 0.
   discarded without a prompt. `scripts/e2e-new-report-guard.js` covers it.
 - **Model shows tables by name, never by key.** Use `mdlName(key)` in
   `model.js` for anything displayed; keys stay the stored identity. The name
-  is the one DAX uses (`daxTableNames()`).
+  is the one DAX uses (`daxTableNames()`). Column type icons on model cards come from Report's
+  `rptFieldKind` / `rptKindIconHtml`; a card must stay 150px tall (`CH`),
+  which the relationship lines are drawn against.
 - **Right-hand properties panels (`.mdl-editor`) become drawers below
   1280px** through `watchPropertiesDrawer(hostId, onClose)` in `shell.js`.
   Mark "nothing worth showing" with an element of class `mdl-editor-idle`
