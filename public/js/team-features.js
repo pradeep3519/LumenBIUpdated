@@ -130,6 +130,10 @@ function collectWorkspaceSnapshot() {
     modelHierarchies: typeof modelHierarchies !== 'undefined' ? modelHierarchies : [],
     modelParameters: typeof modelParameters !== 'undefined' ? modelParameters : [],
     modelRoles: typeof modelRoles !== 'undefined' ? modelRoles : [],
+    // Table and column properties set in Model (description, hidden, format,
+    // sort by, default summarization), which were not saved either.
+    modelTableMeta: typeof modelTableMeta !== 'undefined' ? modelTableMeta : {},
+    modelColumnMeta: typeof modelColumnMeta !== 'undefined' ? modelColumnMeta : {},
   };
 }
 
@@ -161,6 +165,8 @@ function applyModelExtrasSnapshot(snap) {
     modelRoles = snap.modelRoles;
     if (typeof modelRoleSeq !== 'undefined') modelRoleSeq = bump(modelRoles, 'role', modelRoleSeq);
   }
+  if (snap.modelTableMeta && typeof snap.modelTableMeta === 'object' && typeof modelTableMeta !== 'undefined') modelTableMeta = snap.modelTableMeta;
+  if (snap.modelColumnMeta && typeof snap.modelColumnMeta === 'object' && typeof modelColumnMeta !== 'undefined') modelColumnMeta = snap.modelColumnMeta;
   if (typeof renderMeasuresList === 'function') { try { renderMeasuresList(); } catch (e) { /* view not mounted */ } }
   if (typeof renderModelExplorer === 'function') { try { renderModelExplorer(); } catch (e) { /* view not mounted */ } }
 }

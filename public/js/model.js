@@ -14,6 +14,7 @@ let linkFromCol = null;   // { table, col } — first column clicked while manua
 let modelZoom = 1;
 let selectedTableForProps = null;  // table key, or null
 let selectedColumnForProps = null; // { table, col }, or null
+let selectedHierId = null;         // hierarchy id, or null (lowest priority in the panel)
 // Model-workspace-scoped display metadata — deliberately separate from the
 // shared metadataStore the Data/SQL/Report workspaces read from, so editing
 // these here can never affect anything outside the Model workspace.
@@ -869,7 +870,7 @@ async function validateModel() {
     });
   });
 
-  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
+  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null; selectedHierId = null;
   renderModelCanvas();
   renderValidationResults(issues);
 }
@@ -988,6 +989,7 @@ function renderJoinEditor() {
   if (!rel) {
     if (selectedColumnForProps) { renderColumnPropertiesPanel(host); return; }
     if (selectedTableForProps) { renderTablePropertiesPanel(host); return; }
+    if (selectedHierId && modelHierarchies.some(h => h.id === selectedHierId)) { renderHierarchyPropertiesPanel(host); return; }
     // mdl-editor-idle marks "nothing to show". Below 1280px that is what
     // lets the panel get out of the canvas's way (watchPropertiesDrawer).
     host.innerHTML = modelCards.length
@@ -1277,16 +1279,113 @@ function buildMeasuresSection(q) {
   return body;
 }
 
+// ── Hierarchies ───────────────────────────────────────────────────────────
+// A hierarchy is an ordered list of a table's columns (Strategy > Fund, say).
+// It is edited in the properties panel; Report lists it under its table, and
+// dropping it in a well adds every level, which is what drill-down walks.
 function addModelHierarchy() {
-  if (!modelCards.length) { showToast('Add a table to the canvas first'); return; }
-  const table = modelCards[0].table;
-  const cols = modelColumns(table).slice(0, 2);
-  modelHierarchies.push({ id: 'hier' + (modelHierSeq++), name: 'New Hierarchy', table, columns: cols });
+  if (!modelCards.length) { showToast('Add a table to the canvas first', 'info'); return; }
+  const table = (selectedTableForProps && modelCards.some(c => c.table === selectedTableForProps))
+    ? selectedTableForProps : modelCards[0].table;
+  // Start from text columns: a hierarchy of numbers is rarely what is meant.
+  const t = tableCache[table];
+  const cols = ((t && t.dimensions) || modelColumns(table)).slice(0, 2);
+  const id = 'hier' + (modelHierSeq++);
+  modelHierarchies.push({ id, name: 'New hierarchy', table, columns: cols });
   explorerCollapsed.hierarchies = false;
+  selectModelHierarchy(id);
+}
+function selectModelHierarchy(id) {
+  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
+  selectedHierId = id;
+  renderModelExplorer(); renderModelCanvas(); renderJoinEditor();
+}
+function renameModelHierarchy(id, name) {
+  const h = modelHierarchies.find(x => x.id === id);
+  if (h && String(name || '').trim()) h.name = String(name).trim();
   renderModelExplorer();
 }
-function renameModelHierarchy(id, name) { const h = modelHierarchies.find(x => x.id === id); if (h) h.name = name || h.name; renderModelExplorer(); }
-function deleteModelHierarchy(id) { modelHierarchies = modelHierarchies.filter(h => h.id !== id); renderModelExplorer(); }
+function deleteModelHierarchy(id) {
+  modelHierarchies = modelHierarchies.filter(h => h.id !== id);
+  if (selectedHierId === id) selectedHierId = null;
+  renderModelExplorer(); renderJoinEditor();
+}
+function moveHierarchyLevel(h, i, d) {
+  const j = i + d;
+  if (j < 0 || j >= h.columns.length) return;
+  [h.columns[i], h.columns[j]] = [h.columns[j], h.columns[i]];
+  renderModelExplorer(); renderJoinEditor();
+}
+
+function renderHierarchyPropertiesPanel(host) {
+  const h = modelHierarchies.find(x => x.id === selectedHierId);
+  if (!h) { selectedHierId = null; host.innerHTML = ''; return; }
+  const tables = modelCards.map(c => c.table);
+  if (!tables.includes(h.table)) tables.unshift(h.table);
+  const all = modelColumns(h.table);
+  const free = all.filter(c => !h.columns.includes(c));
+  const missing = h.columns.filter(c => all.length && !all.includes(c));
+  const levels = h.columns.map((c, i) => `
+      <div class="mdl-hier-level${missing.includes(c) ? ' missing' : ''}" data-level="${i}">
+        <span class="mdl-hier-num">${i + 1}</span>
+        <span class="mdl-hier-col">${escHtml(c)}</span>
+        <button type="button" class="icon-btn" data-hier-act="up" title="Move up" aria-label="Move ${escAttr(c)} up" ${i === 0 ? 'disabled' : ''}>${icon('chevron-down', { size: 13, className: 'ic-flip' })}</button>
+        <button type="button" class="icon-btn" data-hier-act="down" title="Move down" aria-label="Move ${escAttr(c)} down" ${i === h.columns.length - 1 ? 'disabled' : ''}>${icon('chevron-down', { size: 13 })}</button>
+        <button type="button" class="icon-btn" data-hier-act="remove" title="Remove level" aria-label="Remove ${escAttr(c)}">${icon('x', { size: 13 })}</button>
+      </div>`).join('');
+
+  host.innerHTML = `
+    <div class="rpt-props-label">Hierarchy</div>
+    <div class="rpt-props-section">
+      <div class="rpt-props-label">Name</div>
+      <input type="text" class="field-search" id="mdlHierName" style="width:100%;" value="${escAttr(h.name)}"/>
+    </div>
+    <div class="rpt-props-section">
+      <div class="rpt-props-label">Table</div>
+      <select class="chart-type-select" id="mdlHierTable" style="width:100%;">
+        ${tables.map(t => `<option value="${escAttr(t)}" ${t === h.table ? 'selected' : ''}>${escHtml(mdlName(t))}</option>`).join('')}
+      </select>
+    </div>
+    <div class="rpt-props-section">
+      <div class="rpt-props-label">Levels, top to bottom</div>
+      <div class="mdl-hier-levels">${levels || '<div class="model-hint" style="margin:0;">No levels yet. Add the top level first.</div>'}</div>
+      ${missing.length ? `<div class="join-warn" style="margin-top:6px;">${missing.map(escHtml).join(', ')} ${missing.length === 1 ? 'is' : 'are'} not in ${escHtml(mdlName(h.table))} any more. Remove ${missing.length === 1 ? 'it' : 'them'} or pick another table.</div>` : ''}
+      ${free.length ? `<select class="chart-type-select" id="mdlHierAdd" style="width:100%;margin-top:6px;">
+        <option value="">Add a level\u2026</option>
+        ${free.map(c => `<option value="${escAttr(c)}">${escHtml(c)}</option>`).join('')}
+      </select>` : ''}
+      <div class="model-hint" style="margin:6px 0 0;">In Report, the hierarchy is listed under its table. Dropping it in a well adds every level, and drill-down goes from the top level to the next.</div>
+    </div>
+    <div class="rpt-props-section">
+      <button type="button" class="btn btn-ghost btn-sm" id="mdlHierDelete">Delete hierarchy</button>
+    </div>`;
+
+  const name = document.getElementById('mdlHierName');
+  name.addEventListener('change', () => renameModelHierarchy(h.id, name.value));
+  document.getElementById('mdlHierTable').addEventListener('change', e => {
+    h.table = e.target.value;
+    // Keep the levels that exist in the new table; the rest would be broken.
+    const cols = modelColumns(h.table);
+    if (cols.length) h.columns = h.columns.filter(c => cols.includes(c));
+    renderModelExplorer(); renderJoinEditor();
+  });
+  const add = document.getElementById('mdlHierAdd');
+  if (add) add.addEventListener('change', () => {
+    if (!add.value) return;
+    h.columns.push(add.value);
+    renderModelExplorer(); renderJoinEditor();
+  });
+  host.querySelectorAll('[data-hier-act]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.closest('[data-level]').dataset.level);
+    const act = b.dataset.hierAct;
+    if (act === 'up') moveHierarchyLevel(h, i, -1);
+    else if (act === 'down') moveHierarchyLevel(h, i, 1);
+    else { h.columns.splice(i, 1); renderModelExplorer(); renderJoinEditor(); }
+  }));
+  document.getElementById('mdlHierDelete').addEventListener('click', () => {
+    if (confirm(`Delete the hierarchy "${h.name}"? Visuals that use its levels keep them.`)) deleteModelHierarchy(h.id);
+  });
+}
 
 function buildHierarchiesSection(q) {
   const body = document.createElement('div');
@@ -1295,10 +1394,13 @@ function buildHierarchiesSection(q) {
   if (!list.length) { body.innerHTML = `<div class="mdl-explorer-empty">${modelHierarchies.length ? 'No match.' : 'No hierarchies yet.'}</div>`; return body; }
   list.forEach(h => {
     const item = document.createElement('div');
-    item.className = 'mdl-explorer-item';
-    item.title = h.table + ': ' + h.columns.join(' \u2192 ');
-    item.innerHTML = `<span class="item-icon">\u2632</span><span>${escHtml(h.name)}</span><span class="item-del">\u00d7</span>`;
-    item.addEventListener('click', e => { if (!e.target.classList.contains('item-del')) { const n = prompt('Rename hierarchy', h.name); if (n) renameModelHierarchy(h.id, n); } });
+    item.className = 'mdl-explorer-item' + (h.id === selectedHierId ? ' active' : '');
+    item.dataset.hierId = h.id;
+    item.title = mdlName(h.table) + ': ' + (h.columns.join(' > ') || 'no levels');
+    item.innerHTML = `<span class="item-icon">${icon('hierarchy', { size: 13 })}</span><span>${escHtml(h.name)}</span>`
+      + `<span class="mdl-hier-count">${h.columns.length}</span>`
+      + `<button type="button" class="item-del" title="Delete hierarchy" aria-label="Delete ${escAttr(h.name)}">${icon('x', { size: 12 })}</button>`;
+    item.addEventListener('click', e => { if (!e.target.closest('.item-del')) selectModelHierarchy(h.id); });
     item.querySelector('.item-del').addEventListener('click', e => { e.stopPropagation(); deleteModelHierarchy(h.id); });
     body.appendChild(item);
   });
@@ -1404,7 +1506,7 @@ function autoArrangeModel() {
 
 // Clears whatever the properties panel is showing.
 function clearModelSelection() {
-  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
+  selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null; selectedHierId = null;
   renderModelCanvas(); renderJoinEditor();
 }
 
@@ -1447,8 +1549,8 @@ function initModelToolbar() {
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.key === 'Escape') {
       if (linkFromCol) cancelLinking();
-      else if (selectedRelId || selectedTableForProps || selectedColumnForProps) {
-        selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null;
+      else if (selectedRelId || selectedTableForProps || selectedColumnForProps || selectedHierId) {
+        selectedRelId = null; selectedTableForProps = null; selectedColumnForProps = null; selectedHierId = null;
         renderModelCanvas(); renderJoinEditor();
       }
     }
