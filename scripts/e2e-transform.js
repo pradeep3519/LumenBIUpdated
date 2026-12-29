@@ -9,6 +9,9 @@
    - A column an earlier step removed is marked "not found" on a later step
      instead of being quietly replaced.
    - The query panel names the source table, never its key.
+   - Merge Queries brings across only the columns you tick (dialog and
+     properties panel), every row gets them, and the values are the ones a
+     plain lookup gives. A merge saved without the setting brings all.
 
    Env:  PIVOT_URL / PIVOT_BASE, PIVOT_USER, PIVOT_PASS, CHROMIUM_PATH / PW_CHROME
    =========================================================================== */
@@ -110,6 +113,72 @@ const check = (label, cond, detail) => {
   check('Sort on Manager, after Manager was removed, keeps the value and marks it', later.value === 'Manager' && later.marked, later);
   check('...says so in words', /not a column at this step/.test(later.note), later.note);
   check('...and does not offer the removed column as a choice', later.offersRemoved === false, later);
+
+  console.log('\nMerge: choosing the columns that come across\n');
+  const FUNDS = 'sample:Funds';
+  const merge = await page.evaluate(async ([key, other]) => {
+    while (transformQueries.length) deleteTransformQuery(transformQueries[0].id);
+    addTransformQuery(key);
+    for (let i = 0; i < 40 && !transformSourceCache[key]; i++) await new Promise(r => setTimeout(r, 100));
+    let result0;
+    // The dialog, driven as a person would.
+    TRANSFORM_ACTIONS['Merge Queries']();
+    const m = document.querySelector('.tf-dialog');
+    const tsel = m.querySelector('#tfTable');
+    tsel.value = other; tsel.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 50 && !m.querySelector('#tfExpand .tf-col-checks'); i++) await new Promise(r => setTimeout(r, 100));
+    const lsel = m.querySelector('#tfLeft');
+    lsel.value = 'FundID'; lsel.dispatchEvent(new Event('change'));
+    const boxes = [...m.querySelectorAll('#tfExpand input')];
+    result0 = { right: m.querySelector('#tfRight').value, allTicked: boxes.length > 0 && boxes.every(b => b.checked),
+      offered: boxes.map(b => b.value), otherCols: Object.keys(transformSourceCache[other].rows[0]) };
+    boxes.forEach(b => { b.checked = b.value === 'BaseCurrency'; });
+    m.querySelector('[data-tf-ok]').click();
+    await new Promise(r => setTimeout(r, 300));
+    const q = currentTransformQuery();
+    const step = q.steps[q.steps.length - 1];
+    const rows = runTransformPipeline(q, q.steps.length - 1).rows;
+    const srcCols = Object.keys(transformSourceCache[key].rows[0]);
+    const lookup = new Map(transformSourceCache[other].rows.map(r => [r.FundID, r.BaseCurrency]));
+    const result = { dialog: result0, cfg: JSON.parse(JSON.stringify(step.config)), rows: rows.length, srcRows: transformSourceCache[key].rows.length,
+      cols: Object.keys(rows[0]), srcCols,
+      valuesOk: rows.every(r => r.BaseCurrency === (lookup.has(r.FundID) ? lookup.get(r.FundID) : null)),
+      sameColsEveryRow: rows.every(r => Object.keys(r).length === Object.keys(rows[0]).length) };
+    renderTransformMCode();
+    result.m = document.getElementById('tfMCode').textContent;
+    // The properties panel offers the same choice.
+    transformSelectedStepIndex = q.steps.length - 1; renderTransformAll();
+    const box = document.querySelector('.tf-col-checks[data-key="expandCols"]');
+    result.panelTicked = box ? [...box.querySelectorAll('input:checked')].map(i => i.value) : null;
+    const strat = box && box.querySelector('input[value="Strategy"]');
+    if (strat) { strat.checked = true; strat.dispatchEvent(new Event('change', { bubbles: true })); }
+    await new Promise(r => setTimeout(r, 300));
+    result.afterPanel = currentTransformQuery().steps[q.steps.length - 1].config.expandCols;
+    const rows2 = runTransformPipeline(currentTransformQuery(), q.steps.length - 1).rows;
+    result.colsAfterPanel = Object.keys(rows2[0]);
+    // A merge saved before the setting existed: no expandCols, so all come.
+    addTransformStep('mergeQueries', { tableKey: other, leftCol: 'FundID', rightCol: 'FundID', joinType: 'left' });
+    const q2 = currentTransformQuery();
+    const before = Object.keys(runTransformPipeline(q2, q2.steps.length - 2).rows[0]);
+    const oldRows = runTransformPipeline(q2, q2.steps.length - 1).rows;
+    result.oldAdds = Object.keys(oldRows[0]).length - before.length;
+    return result;
+  }, [KEY, FUNDS]);
+  check('the dialog lists the other table\'s columns, all ticked', merge.dialog.allTicked && JSON.stringify(merge.dialog.offered) === JSON.stringify(merge.dialog.otherCols), merge.dialog);
+  check('...and picks FundID on the other side to match this side', merge.dialog.right === 'FundID' && merge.cfg.rightCol === 'FundID', merge.cfg);
+  check('the step saves only the ticked column', JSON.stringify(merge.cfg.expandCols) === '["BaseCurrency"]', merge.cfg);
+  check('the result is the source columns plus BaseCurrency, nothing else',
+    JSON.stringify(merge.cols) === JSON.stringify([...merge.srcCols, 'BaseCurrency']), merge.cols);
+  check('a left merge keeps every source row', merge.rows === merge.srcRows, merge);
+  check('every BaseCurrency is the one a plain lookup on FundID gives', merge.valuesOk);
+  check('every row has the same columns', merge.sameColsEveryRow);
+  check('the M is a merge followed by an expand of that column',
+    /Table\.ExpandTableColumn\(Table\.NestedJoin\(/.test(merge.m) && /\{"BaseCurrency"\}/.test(merge.m), merge.m);
+  check('the properties panel shows the same choice', JSON.stringify(merge.panelTicked) === '["BaseCurrency"]', merge.panelTicked);
+  check('ticking Strategy there adds it to the step', JSON.stringify(merge.afterPanel) === '["BaseCurrency","Strategy"]', merge.afterPanel);
+  check('...and it comes across, prefixed because this side has a Strategy too',
+    merge.colsAfterPanel.includes('Funds.Strategy') && merge.colsAfterPanel.includes('BaseCurrency'), merge.colsAfterPanel);
+  check('a merge saved without the setting still brings every column', merge.oldAdds > 5, merge.oldAdds);
 
   check('no uncaught page errors', errors.length === 0, errors);
   await page.evaluate(() => { while (transformQueries.length) deleteTransformQuery(transformQueries[0].id); });

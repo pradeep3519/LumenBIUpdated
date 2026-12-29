@@ -287,13 +287,17 @@ const TRANSFORM_STEPS = {
   },
   mergeQueries: {
     label: 'Merged Queries',
-    describe: c => `Merged Queries — ${c.tableKey} on ${c.leftCol} = ${c.rightCol}`,
-    // Produces the joined columns directly. Power Query models this as a
-    // merge followed by a separate "Expanded Table" step; collapsing the
-    // two here is a deliberate simplification, noted rather than papered
-    // over with a ceremonial second step that does nothing.
+    describe: c => `Merged Queries — ${typeof mdlName === 'function' ? mdlName(c.tableKey) : c.tableKey} on ${c.leftCol} = ${c.rightCol}`
+      + (Array.isArray(c.expandCols) ? `, ${c.expandCols.length} column${c.expandCols.length === 1 ? '' : 's'} brought across` : ''),
+    // Power Query does this as a merge plus a separate "Expanded Table"
+    // step. Here it is one step whose expandCols says which of the other
+    // table's columns come across (none set = all of them, which is what
+    // every step saved before the setting existed did). The generated M is
+    // the two-step form, so it reads the way Power Query writes it.
     apply: (rows, c, ctx) => {
       const other = (ctx.sources[c.tableKey] || {}).rows || [];
+      const otherCols = other.length ? Object.keys(other[0]) : [];
+      const bring = Array.isArray(c.expandCols) ? otherCols.filter(k => c.expandCols.includes(k)) : otherCols;
       const index = new Map();
       other.forEach(r => {
         const k = String(r[c.rightCol] ?? '');
@@ -301,25 +305,33 @@ const TRANSFORM_STEPS = {
         index.get(k).push(r);
       });
       const prefix = String(c.tableKey).split(':').pop();
+      const nameFor = (k, r) => (k === c.rightCol || k in r ? `${prefix}.${k}` : k);
       const out = [];
       rows.forEach(r => {
         const matches = index.get(String(r[c.leftCol] ?? '')) || [];
         if (!matches.length) {
           if (c.joinType === 'inner') return;
-          out.push({ ...r });
+          // An unmatched row still gets the brought-across columns, empty,
+          // so every row has the same columns (Power Query does the same).
+          const merged = { ...r };
+          if (Array.isArray(c.expandCols)) bring.forEach(k => { merged[nameFor(k, r)] = null; });
+          out.push(merged);
           return;
         }
         matches.forEach(m => {
           const merged = { ...r };
-          Object.keys(m).forEach(k => {
-            merged[k === c.rightCol || k in r ? `${prefix}.${k}` : k] = m[k];
-          });
+          bring.forEach(k => { merged[nameFor(k, r)] = m[k]; });
           out.push(merged);
         });
       });
       return out;
     },
-    m: c => `Table.NestedJoin(#"Prev", {"${c.leftCol}"}, #"${c.tableKey}", {"${c.rightCol}"}, "${c.tableKey}", JoinKind.${c.joinType === 'inner' ? 'Inner' : 'LeftOuter'})`,
+    m: c => {
+      const join = `Table.NestedJoin(#"Prev", {"${c.leftCol}"}, #"${c.tableKey}", {"${c.rightCol}"}, "${c.tableKey}", JoinKind.${c.joinType === 'inner' ? 'Inner' : 'LeftOuter'})`;
+      if (!Array.isArray(c.expandCols)) return join;
+      const list = c.expandCols.map(k => `"${k}"`).join(', ');
+      return `Table.ExpandTableColumn(${join}, "${c.tableKey}", {${list}})`;
+    },
   },
 };
 
@@ -657,8 +669,10 @@ function renderTransformProperties() {
     return opts.join('');
   };
   Object.entries(step.config).forEach(([k, v]) => {
+    if (k === 'expandCols') return; // drawn below, from the other table
     const id = `tfStepConfig_${k}`;
-    const label = k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+    const label = ({ leftCol: "This query's column", rightCol: "Other table's column", joinType: 'Join kind' })[k]
+      || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
     if (TF_ONE_COL[k] && !Array.isArray(v) && TF_ONE_COL[k]().length) {
       const list = TF_ONE_COL[k]();
       const missing = v && !list.includes(v);
@@ -690,7 +704,7 @@ function renderTransformProperties() {
     } else {
       const options = ({
         type: ['number', 'text', 'date'], op: ['equals', 'not equals', 'contains', 'greater than', 'less than', 'is null', 'is not null'],
-        dir: ['asc', 'desc'], direction: ['down', 'up'], agg: ['sum', 'avg', 'min', 'max', 'count']
+        dir: ['asc', 'desc'], direction: ['down', 'up'], agg: ['sum', 'avg', 'min', 'max', 'count'], joinType: ['left', 'inner']
       })[k];
       const input = options
         ? `<select class="field-search tf-config-input" id="${escAttr(id)}" data-key="${escAttr(k)}" style="width:100%;">${options.map(o => `<option value="${o}"${String(v) === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`
@@ -698,6 +712,7 @@ function renderTransformProperties() {
       html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">${escHtml(label)}</label>${input}</div>`;
     }
   });
+  if (step.type === 'mergeQueries') html += tfExpandChecklist(otherTableCols(step.config.tableKey), step.config.expandCols);
   html += `<div style="font-size:11px;color:var(--muted);margin-top:10px;">Changes apply when you leave a field and replay this step and all following steps from the source.</div>`;
   host.innerHTML = html;
   // Ticked columns keep their earlier order; newly ticked ones follow, in
@@ -706,7 +721,7 @@ function renderTransformProperties() {
     box.addEventListener('change', () => {
       const key = box.dataset.key;
       const ticked = [...box.querySelectorAll('input:checked')].map(i => i.value);
-      const prev = step.config[key] || [];
+      const prev = step.config[key] || (key === 'expandCols' ? ticked : []);
       step.config[key] = [...prev.filter(c => ticked.includes(c)), ...ticked.filter(c => !prev.includes(c))];
       step.error = null;
       refreshTransform();
@@ -822,7 +837,22 @@ function openTransformDialog(title, fieldsHtml, onApply) {
 }
 
 const colOptions = () => transformPreviewColumns().map(c => `<option value="${escAttr(c)}">${escHtml(c)}</option>`).join('');
-const otherQueryOptions = () => availableTables.map(t => `<option value="${escAttr(t.key)}">${escHtml(t.label)}</option>`).join('');
+const otherQueryOptions = () => availableTables.map(t => `<option value="${escAttr(t.key)}">${escHtml(typeof mdlName === 'function' ? mdlName(t.key) : t.label)}</option>`).join('');
+
+// "Columns to bring across" for a merge: the other table's columns, ticked
+// when expandCols lists them (or all ticked when it is not set). A column
+// the list names that the other table no longer has stays, marked.
+function tfExpandChecklist(cols, expandCols) {
+  const chosen = Array.isArray(expandCols) ? expandCols : cols;
+  const all = [...cols, ...chosen.filter(c => !cols.includes(c))];
+  if (!all.length) return `<div class="rpt-props-section"><div class="rpt-props-label">Columns to bring across</div>
+    <div class="model-hint" style="margin:0;">Loading the other table's columns…</div></div>`;
+  return `<div class="rpt-props-section"><div class="rpt-props-label">Columns to bring across</div>
+    <div class="tf-col-checks" data-key="expandCols" role="group" aria-label="Columns to bring across">${all.map(c => {
+      const gone = !cols.includes(c);
+      return `<label class="tf-col-check${gone ? ' tf-missing' : ''}"><input type="checkbox" value="${escAttr(c)}"${chosen.includes(c) ? ' checked' : ''}/><span>${escHtml(c)}${gone ? ' (not found)' : ''}</span></label>`;
+    }).join('')}</div></div>`;
+}
 
 const TRANSFORM_ACTIONS = {
   Filter: () => openTransformDialog('Filter rows', `
@@ -934,22 +964,55 @@ const TRANSFORM_ACTIONS = {
       addTransformStep('addColumn', { name, expression: expr });
     }),
 
-  'Merge Queries': () => openTransformDialog('Merge with another table', `
+  'Merge Queries': () => {
+    const modal = openTransformDialog('Merge with another table', `
     <div class="rpt-props-label">Merge with</div><select class="chart-type-select" id="tfTable" style="width:100%;">${otherQueryOptions()}</select>
     <div class="rpt-props-label" style="margin-top:8px;">This query's column</div><select class="chart-type-select" id="tfLeft" style="width:100%;">${colOptions()}</select>
-    <div class="rpt-props-label" style="margin-top:8px;">Other table's column</div><input class="field-search" id="tfRight" placeholder="column name in the other table" style="width:100%;"/>
+    <div class="rpt-props-label" style="margin-top:8px;">Other table's column</div><select class="chart-type-select" id="tfRight" style="width:100%;"></select>
     <div class="rpt-props-label" style="margin-top:8px;">Join kind</div>
-    <select class="chart-type-select" id="tfJoin" style="width:100%;"><option value="left">Left outer</option><option value="inner">Inner</option></select>`,
+    <select class="chart-type-select" id="tfJoin" style="width:100%;"><option value="left">Left outer</option><option value="inner">Inner</option></select>
+    <div id="tfExpand" style="margin-top:8px;"></div>`,
     m => {
-      const right = m.querySelector('#tfRight').value.trim();
-      if (!right) { showToast('Enter the matching column in the other table'); return false; }
-      addTransformStep('mergeQueries', {
+      const right = m.querySelector('#tfRight').value;
+      if (!right) { showToast('Pick the matching column in the other table'); return false; }
+      const box = m.querySelector('#tfExpand .tf-col-checks');
+      const all = box ? [...box.querySelectorAll('input')].map(i => i.value) : [];
+      const ticked = box ? [...box.querySelectorAll('input:checked')].map(i => i.value) : [];
+      const config = {
         tableKey: m.querySelector('#tfTable').value,
         leftCol: m.querySelector('#tfLeft').value,
         rightCol: right,
         joinType: m.querySelector('#tfJoin').value,
-      });
-    }),
+      };
+      // Everything ticked is saved as "all", so a column added to the
+      // other table later still comes across, as before.
+      if (box && ticked.length !== all.length) config.expandCols = ticked;
+      addTransformStep('mergeQueries', config);
+    });
+    // The other table's columns are known once it has loaded; a column
+    // whose name matches the chosen one on this side is picked for you.
+    const fill = async () => {
+      const key = modal.querySelector('#tfTable').value;
+      const rightSel = modal.querySelector('#tfRight');
+      rightSel.innerHTML = '<option value="">Loading…</option>';
+      modal.querySelector('#tfExpand').innerHTML = tfExpandChecklist([], undefined);
+      let cols = [];
+      try { const src = await ensureTransformSource(key); cols = src.rows.length ? Object.keys(src.rows[0]) : []; } catch (_) { /* shown as empty */ }
+      if (!modal.isConnected || modal.querySelector('#tfTable').value !== key) return;
+      const left = modal.querySelector('#tfLeft').value;
+      rightSel.innerHTML = cols.length
+        ? cols.map(c => `<option value="${escAttr(c)}"${c === left ? ' selected' : ''}>${escHtml(c)}</option>`).join('')
+        : '<option value="">No columns</option>';
+      modal.querySelector('#tfExpand').innerHTML = tfExpandChecklist(cols, undefined);
+    };
+    modal.querySelector('#tfTable').addEventListener('change', fill);
+    modal.querySelector('#tfLeft').addEventListener('change', () => {
+      const rightSel = modal.querySelector('#tfRight');
+      const left = modal.querySelector('#tfLeft').value;
+      if ([...rightSel.options].some(o => o.value === left)) rightSel.value = left;
+    });
+    fill();
+  },
 
   'Append Queries': () => openTransformDialog('Append another table', `
     <div class="rpt-props-label">Append rows from</div><select class="chart-type-select" id="tfTable" style="width:100%;">${otherQueryOptions()}</select>
