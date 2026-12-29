@@ -234,8 +234,13 @@ function rbaRenderSuggestions(body, v) {
   const strip = document.createElement('div');
   strip.className = 'rba-suggest';
   strip.innerHTML = `<div class="pbi-well-label"><span>Suggested for these fields</span></div>
-    <div class="rba-suggest-row">${sug.map(([t, why]) => `<button type="button" data-type="${escHtml(t)}" title="Change to ${escHtml((VISUAL_TYPES.find(x => x.id === t) || {}).label || t)}">
-      <span class="rba-s-name">${escHtml((VISUAL_TYPES.find(x => x.id === t) || {}).label || t)}</span><span class="rba-s-why">${escHtml(why)}</span></button>`).join('')}</div>`;
+    <div class="rba-suggest-row">${sug.map(([t, why]) => {
+      const name = (VISUAL_TYPES.find(x => x.id === t) || {}).label || t;
+      const g = typeof reportGalleryTypes === 'function' ? reportGalleryTypes().find(x => x.id === t) : null;
+      const ico = g ? `<svg class="rba-s-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${g.icon}"></path></svg>` : '';
+      return `<button type="button" data-type="${escHtml(t)}" title="Change to ${escHtml(name)}">${ico}`
+        + `<span class="rba-s-text"><span class="rba-s-name">${escHtml(name)}</span><span class="rba-s-why">${escHtml(why)}</span></span></button>`;
+    }).join('')}</div>`;
   strip.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => {
     v.type = b.dataset.type;
     if (!v.slicerConfig) v.slicerConfig = { field: null, mode: 'list' };

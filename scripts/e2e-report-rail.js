@@ -149,12 +149,12 @@ const check = (label, cond, detail) => {
       const node = [...document.querySelectorAll('#rptFieldsTree .pbi-table-node')]
         .find(n => n.dataset.key === 'sample:FundPerformance');
       return [...node.querySelectorAll('.pbi-field-row')]
-        .find(r => r.querySelector('.fr-icon').textContent === kind
+        .find(r => r.querySelector('.fr-icon').dataset.kind === kind
                 && !r.querySelector('input').checked);
     };
-    pick('A').querySelector('input').click();
+    pick('text').querySelector('input').click();
     await new Promise(r => setTimeout(r, 400));
-    pick('#').querySelector('input').click();
+    pick('number').querySelector('input').click();
     await new Promise(r => setTimeout(r, 400));
     const v = currentPage().visuals[0];
     return { rows: v.rows.slice(), values: v.values.map(x => x.name) };
@@ -360,6 +360,32 @@ const check = (label, cond, detail) => {
 
   // Clean up so later checks see an unfiltered report.
   await page.evaluate(async () => { fltClearAllFilters(); await new Promise(r => setTimeout(r, 400)); });
+
+  console.log('\nControls, not boxes\n');
+  const ctl = await page.evaluate(() => {
+    const v = findVisual(selectedVisualIds[0]) || currentPage().visuals[0];
+    selectedVisualIds = [v.id]; renderReportCanvas(); renderPropertiesPanel();
+    const kinds = Object.fromEntries([...document.querySelectorAll('#rptFieldsTree .pbi-table-node[data-key="sample:FundPerformance"] .pbi-field-row')]
+      .map(r => [r.dataset.field, r.querySelector('.fr-icon').dataset.kind]));
+    const pills = [...document.querySelectorAll('#rptPropsBody .pbi-well-item')].map(p => ({ cls: p.className, icon: !!p.querySelector('.wi-kind svg') }));
+    const empty = [...document.querySelectorAll('#rptPropsBody .pbi-well-empty')].map(e => e.textContent);
+    return { id: v.id, kinds, pills, empty };
+  });
+  check('Fields marks numbers, text and dates with their own icons',
+    ctl.kinds.AUM === 'number' && ctl.kinds.Strategy === 'text' && ctl.kinds.Date === 'date', ctl.kinds);
+  check('fields in a well are pills with a type icon', ctl.pills.length > 0 && ctl.pills.every(p => p.icon && /wi-(number|text|date|measure)/.test(p.cls)), ctl.pills);
+  check('an empty well says "Add a field"', ctl.empty.length > 0 && ctl.empty.every(t => /Add a field/.test(t)), ctl.empty);
+  await page.click('#rptToolStrip .lm-tool[data-tool="analytics"]');
+  await page.click('label[for="rptAnAvg"]');
+  check('Analytics: clicking the Average line row turns it on', await page.evaluate(id => findVisual(id).analytics.average === true && document.getElementById('rptAnAvg').checked, ctl.id));
+  await page.click('label[for="rptAnAvg"]');
+  check('...and clicking again turns it off', await page.evaluate(id => findVisual(id).analytics.average === false, ctl.id));
+  await page.click('#rptToolStrip .lm-tool[data-tool="interactions"]');
+  await page.focus('#rptIntDrill');
+  await page.keyboard.press('Space');
+  check('Interact: a switch works from the keyboard', await page.evaluate(id => findVisual(id).interactions.drillDown === false, ctl.id));
+  await page.keyboard.press('Space');
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
 
   console.log('\nFilter cards\n');
   await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');

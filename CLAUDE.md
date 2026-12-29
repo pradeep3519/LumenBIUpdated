@@ -190,7 +190,11 @@ gets implemented. It applies to every phase after Phase 0.
   must still end up calling `renderFiltersPane()` or `fltRefreshData()`.
   The gallery is compact (`RPT_COMMON_VISUALS`) with an "All visuals"
   toggle; filter cards say what they keep ("is Credit") and have clear,
-  remove and a Basic / Advanced / Top N switch.
+  remove and a Basic / Advanced / Top N switch. Field types have icons
+  (`rptFieldKind` in report-canvas-panels.js: number, text, date from the
+  values, measure; `data-kind` on `.fr-icon`), wells hold pills
+  (`.pbi-well-item.wi-<kind>`), and Analytics / Interact are switch rows
+  (`rptSwitchRow`: a real checkbox, visually hidden, drives the switch).
 - **Overview | Develop (2026-12-22).** Everyone lands on Overview after
   signing in (`lmIsFreshSignIn` in `overview.js`; a reload restores the last
   view, and a navigation that happens before the 350ms start-up landing

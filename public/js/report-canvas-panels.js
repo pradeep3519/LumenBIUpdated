@@ -71,6 +71,28 @@ function renderReportFieldsPanel() {
   }
 }
 
+// What a field is, for its icon: a measure, a number, a date, or text.
+// Dates are recognised from the values (Explore's own rule), never guessed
+// from a number. Cached per table and field.
+const rptFieldKindCache = {};
+function rptFieldKind(field, tableKey, isNumeric, isMeasure) {
+  if (isMeasure) return 'measure';
+  if (isNumeric) return 'number';
+  const k = (tableKey || '') + '|' + field;
+  if (k in rptFieldKindCache) return rptFieldKindCache[k];
+  let kind = 'text';
+  const t = typeof tableCache !== 'undefined' && tableCache[tableKey];
+  const rows = (t && t.rows) || (tableKey === currentTable ? rawData : []);
+  const sample = (rows || []).slice(0, 40).map(r => r && r[field]).filter(x => x != null && x !== '');
+  if (sample.length && typeof exploreLooksLikeDate === 'function' && sample.every(x => exploreLooksLikeDate(x))) kind = 'date';
+  return (rptFieldKindCache[k] = kind);
+}
+const RPT_KIND_ICON = { measure: 'sigma', number: 'sigma', date: 'calendar', text: 'type' };
+const RPT_KIND_LABEL = { measure: 'Measure', number: 'Number', date: 'Date', text: 'Text' };
+function rptKindIconHtml(kind) {
+  return typeof icon === 'function' ? icon(RPT_KIND_ICON[kind] || 'type', { size: 13 }) : '';
+}
+
 // ── Hierarchies (defined in Model) ──────────────────────────────────────
 // Listed under their table, as in Power BI. Dragging or ticking one adds
 // every level that still exists in the table, top first; anything that
@@ -180,7 +202,8 @@ function tableNodeEl(opts) {
   const head = document.createElement('div');
   head.className = 'pbi-table-head' + (open ? ' open' : '') + (opts.active ? ' active' : '');
   head.title = opts.active ? opts.label + ' — the table this visual reads from' : opts.label;
-  head.innerHTML = `<span class="tn-caret">▶</span>`
+  head.innerHTML = `<span class="tn-caret">${typeof icon === 'function' ? icon('chevron-down', { size: 13 }) : ''}</span>`
+    + `<span class="tn-icon">${typeof icon === 'function' ? icon(opts.isMeasure ? 'sigma' : 'table', { size: 13 }) : ''}</span>`
     + `<span class="tn-name">${escHtml(opts.label)}</span>`
     + `<span class="tn-count">${opts.cols.length + (opts.hierarchies ? opts.hierarchies.length : 0)}</span>`;
   head.addEventListener('click', () => {
@@ -226,8 +249,11 @@ function tableNodeEl(opts) {
     });
 
     const icon = document.createElement('span');
-    icon.className = 'fr-icon';
-    icon.textContent = opts.isMeasure ? '∑' : (opts.isNumeric(c) ? '#' : 'A');
+    const kind = rptFieldKind(c, opts.tableKey, opts.isNumeric(c), opts.isMeasure);
+    icon.className = 'fr-icon fr-' + kind;
+    icon.dataset.kind = kind;
+    icon.title = RPT_KIND_LABEL[kind];
+    icon.innerHTML = rptKindIconHtml(kind);
 
     const name = document.createElement('span');
     name.className = 'fr-name';
@@ -606,25 +632,33 @@ function renderWellItems(v, wellKey) {
   const items = isValues ? (v.values || []) : (v[wellKey] || []);
 
   if (!items.length) {
-    host.insertAdjacentHTML('beforeend', '<div class="pbi-well-empty">Add data fields here</div>');
+    host.insertAdjacentHTML('beforeend', `<div class="pbi-well-empty">${typeof icon === 'function' ? icon('plus', { size: 12 }) : ''}<span>Add a field</span><span class="pwe-or">or drag one here</span></div>`);
     return;
   }
 
   items.forEach((item, i) => {
     const name = isValues ? item.name : item;
     const row = document.createElement('div');
-    row.className = 'pbi-well-item';
+    const isMeasure = isValues && item.agg === 'measure';
+    const ownTable = (typeof tableOwningField === 'function' && tableOwningField(name, v)) || v.tableKey;
+    const ownMeta = (availableTables || []).find(t => t.key === ownTable);
+    const kind = isMeasure ? 'measure' : (isValues ? 'number'
+      : rptFieldKind(name, ownTable, !!(ownMeta && (ownMeta.numeric || []).includes(name)), false));
+    row.className = 'pbi-well-item wi-' + kind;
     row.draggable = true;
 
     const agg = isValues ? (AGG_LABELS[item.agg] || item.agg) : '';
     const shown = (isValues && item.alias) ? item.alias : name;
     const aggEditable = isValues && item.agg !== 'measure';
-    row.innerHTML = `<span class="wi-name" title="${escAttr(isValues && item.alias ? item.alias + ' (' + name + ')' : name)}">${escHtml(shown)}</span>`
+    const ic = (n, o) => (typeof icon === 'function' ? icon(n, o) : '');
+    row.innerHTML = `<span class="wi-grip" aria-hidden="true"></span>`
+      + `<span class="wi-kind" title="${RPT_KIND_LABEL[kind]}">${rptKindIconHtml(kind)}</span>`
+      + `<span class="wi-name" title="${escAttr(isValues && item.alias ? item.alias + ' (' + name + ')' : name)}">${escHtml(shown)}</span>`
       + (agg ? `<button class="wi-agg${aggEditable ? ' editable' : ''}"${aggEditable
           ? ' title="Change how this field is summarized"' : ' title="A measure brings its own formula" disabled'}>`
-          + `${escHtml(agg)}${aggEditable ? '<span class="wi-agg-caret">▾</span>' : ''}</button>`
+          + `${escHtml(agg)}${aggEditable ? '<span class="wi-agg-caret">' + ic('chevron-down', { size: 11 }) + '</span>' : ''}</button>`
         : '')
-      + `<span class="wi-menu" title="More options">⋮</span>`;
+      + `<button type="button" class="wi-menu" title="More options" aria-label="More options for ${escAttr(shown)}">${ic('more', { size: 14 })}</button>`;
 
     row.addEventListener('dragstart', e => {
       row.classList.add('dragging');
@@ -813,14 +847,34 @@ function renderWellPills(v, wellKey) { renderWellItems(v, wellKey); }
 // ── Format / Analytics / Interactions ──────────────────────────────────────
 // renderFormatTab lives in report-format-pane.js (loaded after this file).
 
+// A switch row: name, a line on what it does, and the switch itself. Used by
+// Analytics and Interactions so they read like Format's cards rather than a
+// column of bare checkboxes. The checkbox stays (visually hidden) as the
+// real control, so labels, keyboard and tests all work through it.
+function rptSwitchRow(id, title, hint, checked) {
+  return `<label class="rpt-switch-row" for="${id}">
+      <span class="rsr-text"><span class="rsr-title">${escHtml(title)}</span>${hint ? `<span class="rsr-hint">${escHtml(hint)}</span>` : ''}</span>
+      <input type="checkbox" class="rsr-input" id="${id}" ${checked ? 'checked' : ''}/>
+      <span class="fmt-toggle rsr-switch" aria-hidden="true"></span>
+    </label>`;
+}
+
 function renderAnalyticsTab(body, v) {
-  body.innerHTML = `<div class="rpt-props-section">
-    <label class="rpt-check-row"><input type="checkbox" id="rptAnAvg" ${v.analytics.average ? 'checked' : ''}/> Average line</label>
-    <label class="rpt-check-row"><input type="checkbox" id="rptAnTrend" ${v.analytics.trend ? 'checked' : ''}/> Trend line</label>
-    <div class="pbi-well-label" style="margin-top:8px;"><span>Target value</span></div>
-    <input type="number" class="pbi-search" id="rptAnTarget" value="${v.analytics.target != null ? v.analytics.target : ''}" placeholder="None"/>
-    <div class="pbi-well-label"><span>Reference line</span></div>
-    <input type="number" class="pbi-search" id="rptAnRef" value="${v.analytics.referenceLine != null ? v.analytics.referenceLine : ''}" placeholder="None"/>
+  const num = (id, label, hint, val) => `<div class="rpt-num-row">
+      <label for="${id}"><span class="rsr-title">${escHtml(label)}</span><span class="rsr-hint">${escHtml(hint)}</span></label>
+      <input type="number" class="rpt-num-input" id="${id}" value="${val != null ? val : ''}" placeholder="None"/>
+    </div>`;
+  body.innerHTML = `<div class="rpt-card-list">
+    <section class="rpt-acard">
+      <div class="rpt-acard-head">Lines from the data</div>
+      ${rptSwitchRow('rptAnAvg', 'Average line', 'A line at the mean of each series', v.analytics.average)}
+      ${rptSwitchRow('rptAnTrend', 'Trend line', 'The straight-line fit through each series', v.analytics.trend)}
+    </section>
+    <section class="rpt-acard">
+      <div class="rpt-acard-head">Lines you set</div>
+      ${num('rptAnTarget', 'Target', 'Drawn as a dashed goal line', v.analytics.target)}
+      ${num('rptAnRef', 'Reference line', 'Any fixed value to compare against', v.analytics.referenceLine)}
+    </section>
   </div>`;
   document.getElementById('rptAnAvg').addEventListener('change', e => { v.analytics.average = e.target.checked; renderOneVisual(v); });
   document.getElementById('rptAnTrend').addEventListener('change', e => { v.analytics.trend = e.target.checked; renderOneVisual(v); });
@@ -829,10 +883,13 @@ function renderAnalyticsTab(body, v) {
 }
 
 function renderInteractionsTab(body, v) {
-  body.innerHTML = `<div class="rpt-props-section">
-    <label class="rpt-check-row"><input type="checkbox" id="rptIntCross" ${v.interactions.crossFilter !== false ? 'checked' : ''}/> Clicking a bar, point or slice filters the other visuals on the page</label>
-    <label class="rpt-check-row"><input type="checkbox" id="rptIntDrill" ${v.interactions.drillDown !== false ? 'checked' : ''}/> Offer Drill down when there are two or more category fields</label>
-    <div class="rpt-props-hint">Readers can click to filter in the report viewer too. Esc or the chip in the page bar clears it.</div>
+  body.innerHTML = `<div class="rpt-card-list">
+    <section class="rpt-acard">
+      <div class="rpt-acard-head">When someone clicks this visual</div>
+      ${rptSwitchRow('rptIntCross', 'Filter the other visuals', 'Clicking a bar, point or slice narrows the rest of the page to it', v.interactions.crossFilter !== false)}
+      ${rptSwitchRow('rptIntDrill', 'Offer Drill down', 'With two or more category fields, step through them one level at a time', v.interactions.drillDown !== false)}
+    </section>
+    <div class="rpt-props-hint">Readers can click to filter in the report viewer too. Esc, or the chip in the page bar, clears it.</div>
   </div>`;
   document.getElementById('rptIntCross').addEventListener('change', e => {
     v.interactions.crossFilter = e.target.checked;
