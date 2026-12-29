@@ -153,6 +153,14 @@ gets implemented. It applies to every phase after Phase 0.
   controls are `buildFmtControl` from viz-pane.js, so add a setting there,
   not here. The type gallery is shown on Build only, or when nothing is
   selected.
+- **The snapshot carries the whole model (2026-12-29).** `measures`,
+  `modelHierarchies`, `modelParameters` and `modelRoles` are saved with the
+  report and restored by `applyModelExtrasSnapshot` (team-features.js)
+  before any visual renders; before this only tables and relationships
+  were, and measures vanished on reopen. A report saved earlier has none of
+  the keys and leaves the in-memory model alone. Anything new that belongs
+  to the model goes in both places. A visual whose measure is missing says
+  so (`.rpt-missing-measure`) instead of printing 0.
 - **The Report rail is one 300px column (S1).** Visualizations and Filters
   are tabs (`lmSetRailTab(paneId)`), Fields always sits below a divider
   (`lmSetRailFieldsHeight(px)`), all in `lumen-shell.js`. Keep Fields out of

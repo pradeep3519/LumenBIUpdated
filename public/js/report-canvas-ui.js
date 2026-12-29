@@ -807,6 +807,21 @@ function renderOneVisual(v) {
     return;
   }
 
+  // A measure the model no longer has evaluates to nothing, which a card
+  // printed as 0: a wrong number that looks like a real one. Say which
+  // measure is missing instead, as Power BI does.
+  const lostMeasures = (v.values || []).filter(f => f && f.agg === 'measure'
+    && typeof measures !== 'undefined' && !measures.some(m => m.id === f.measureId));
+  if (lostMeasures.length) {
+    holder.innerHTML = '<div class="no-saved rpt-missing-measure" role="status" style="padding:16px;text-align:center;color:var(--warning);">'
+      + 'This visual uses ' + (lostMeasures.length === 1 ? 'the measure ' : 'the measures ')
+      + lostMeasures.map(f => '<strong>' + escHtml(f.name) + '</strong>').join(', ')
+      + ', which ' + (lostMeasures.length === 1 ? 'is' : 'are') + ' not in the model. '
+      + 'Create ' + (lostMeasures.length === 1 ? 'it' : 'them') + ' again in the Model tab, or remove '
+      + (lostMeasures.length === 1 ? 'it' : 'them') + ' from Values.</div>';
+    return;
+  }
+
   const source = tileSourceRows(v);
   if (source.unrelated) {
     holder.innerHTML = '<div class="no-saved" style="padding:16px;text-align:center;">'

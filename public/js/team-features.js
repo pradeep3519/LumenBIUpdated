@@ -123,7 +123,46 @@ function collectWorkspaceSnapshot() {
     bookmarks: typeof lmBookmarks !== 'undefined' ? lmBookmarks : [],
     // Report theme: the font every visual uses unless it overrides it.
     reportTheme: typeof reportTheme !== 'undefined' ? reportTheme : undefined,
+    // The rest of the model (2026-12-29). Tables and relationships were saved
+    // but measures, hierarchies, parameters and roles were not, so a report
+    // whose visuals used a DAX measure reopened with the measure gone.
+    measures: typeof measures !== 'undefined' ? measures : [],
+    modelHierarchies: typeof modelHierarchies !== 'undefined' ? modelHierarchies : [],
+    modelParameters: typeof modelParameters !== 'undefined' ? modelParameters : [],
+    modelRoles: typeof modelRoles !== 'undefined' ? modelRoles : [],
   };
+}
+
+// Restores the model collections a snapshot carries. A report saved before
+// they were stored has none of these keys; what is in memory is then left
+// as it was, which is exactly what happened before this existed. Each id
+// counter is moved past the ids that came back, so a new item never reuses
+// one.
+function applyModelExtrasSnapshot(snap) {
+  const bump = (list, prefix, cur) => list.reduce((n, x) => {
+    const k = parseInt(String(x && x.id || '').replace(prefix, ''), 10);
+    return Number.isFinite(k) && k >= n ? k + 1 : n;
+  }, cur);
+  if (Array.isArray(snap.measures) && typeof measures !== 'undefined') {
+    measures = snap.measures;
+    if (typeof measureSeq !== 'undefined') measureSeq = bump(measures, 'measure-', measureSeq);
+    if (typeof invalidateMeasureCache === 'function') invalidateMeasureCache();
+    if (typeof invalidateDaxModel === 'function') invalidateDaxModel();
+  }
+  if (Array.isArray(snap.modelHierarchies) && typeof modelHierarchies !== 'undefined') {
+    modelHierarchies = snap.modelHierarchies;
+    if (typeof modelHierSeq !== 'undefined') modelHierSeq = bump(modelHierarchies, 'hier', modelHierSeq);
+  }
+  if (Array.isArray(snap.modelParameters) && typeof modelParameters !== 'undefined') {
+    modelParameters = snap.modelParameters;
+    if (typeof modelParamSeq !== 'undefined') modelParamSeq = bump(modelParameters, 'param', modelParamSeq);
+  }
+  if (Array.isArray(snap.modelRoles) && typeof modelRoles !== 'undefined') {
+    modelRoles = snap.modelRoles;
+    if (typeof modelRoleSeq !== 'undefined') modelRoleSeq = bump(modelRoles, 'role', modelRoleSeq);
+  }
+  if (typeof renderMeasuresList === 'function') { try { renderMeasuresList(); } catch (e) { /* view not mounted */ } }
+  if (typeof renderModelExplorer === 'function') { try { renderModelExplorer(); } catch (e) { /* view not mounted */ } }
 }
 
 // Order matters here: the active table has to be loaded (via boot()) BEFORE
@@ -149,6 +188,8 @@ async function applyWorkspaceSnapshot(snap) {
   if (typeof lmBookmarks !== 'undefined') lmBookmarks = Array.isArray(snap.bookmarks) ? snap.bookmarks : [];
   // Same for the theme: an older report has none, so it gets the default.
   if (typeof reportTheme !== 'undefined') reportTheme = Object.assign({ font: null }, snap.reportTheme || {});
+  // Before any visual renders: a visual's value can be a measure.
+  applyModelExtrasSnapshot(snap);
 
   if (snap.currentTable) {
     currentTable = snap.currentTable;

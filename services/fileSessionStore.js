@@ -4,6 +4,14 @@
 const session = require('express-session');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+
+// Each write gets its own temporary file. With pid + Date.now() alone, two
+// requests on one session in the same millisecond wrote the same temp path:
+// the first rename moved it away and the second failed with ENOENT, which
+// failed that request.
+let tempSeq = 0;
+const tempSuffix = () => `${process.pid}.${Date.now()}.${++tempSeq}.${crypto.randomBytes(3).toString('hex')}.tmp`;
 
 class FileSessionStore extends session.Store {
   constructor(directory) {
@@ -29,10 +37,13 @@ class FileSessionStore extends session.Store {
 
   set(sid, value, callback = () => {}) {
     const target = this.file(sid);
-    const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+    const temp = `${target}.${tempSuffix()}`;
     fs.writeFile(temp, JSON.stringify(value), { mode: 0o600 }, err => {
-      if (err) return callback(err);
-      fs.rename(temp, target, callback);
+      if (err) { fs.unlink(temp, () => callback(err)); return; }
+      fs.rename(temp, target, renameErr => {
+        if (renameErr) { fs.unlink(temp, () => callback(renameErr)); return; }
+        callback(null);
+      });
     });
   }
 
