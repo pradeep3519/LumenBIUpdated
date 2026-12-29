@@ -1872,8 +1872,15 @@ body:not(.drawer-mode) .pbi-rail.pinned.collapsed { display: none; }
 .flt-mode button:hover { color: var(--text); }
 .flt-mode button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(25% .02 265 / .15); }
 .flt-value-search { margin-bottom: 6px !important; }
-.flt-values { max-height: 200px !important; border: 1px solid var(--border); border-radius: var(--radius-sm, 2px); padding: 2px 0; }
-.flt-value-row { padding: 4px 8px !important; font-size: 12px; }
+/* The value list sits in the card, not in a second box inside it: rows
+   carry a hover tint and a ticked value a light accent, Select all is
+   divided from the values by a hairline. */
+.flt-values { max-height: 200px !important; border: 0; border-radius: 0; padding: 0; margin: 0 -4px; }
+.flt-value-row { padding: 4px 8px !important; font-size: 12px; border-radius: var(--radius-sm, 2px); cursor: pointer; }
+.flt-value-row:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); }
+.flt-value-row:has(input:checked) { background: color-mix(in oklch, var(--accent) 7%, transparent); }
+.flt-value-row:first-child { border-bottom: 1px solid var(--border); border-radius: 0; margin-bottom: 2px; }
+.flt-value-row:first-child:has(input:checked) { background: transparent; }
 .flt-value-row input { accent-color: var(--primary, var(--accent)); }
 
 
