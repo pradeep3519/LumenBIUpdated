@@ -326,7 +326,7 @@ function tileSourceRows(spec) {
       if (typeof renderDashboard === 'function') renderDashboard();
     }, visualFieldPrefs(spec));
     if (resolved.status === 'ready') {
-      return { rows: resolved.rows, ready: true, joined: true, ownership: resolved.ownership };
+      return { rows: resolved.rows, ready: true, joined: true, ownership: resolved.ownership, fanout: resolved.fanout || [] };
     }
     if (resolved.status === 'pending') return { rows: [], ready: false };
     if (resolved.status === 'unrelated') {

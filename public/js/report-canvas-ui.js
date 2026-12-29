@@ -759,9 +759,36 @@ const UNAVAILABLE_VISUAL_REASONS = {
   default: 'This visual type is not available in this version. Pick another type in the Visualizations pane.',
 };
 
+// A visual whose related-table join duplicated rows (resolveModelRows'
+// `fanout`) has inflated sums and counts. Say so in its header, with which
+// relationship did it and what to do, rather than show a wrong total
+// quietly. Cleared at the start of every render, so it goes away once the
+// model is fixed.
+function rptMarkFanout(v, fanout) {
+  const head = document.querySelector(`.rpt-visual[data-id="${CSS.escape(String(v.id))}"] .rpt-visual-head`);
+  if (!head) return;
+  const old = head.querySelector('.rpt-visual-warn');
+  if (old) old.remove();
+  if (!fanout || !fanout.length) return;
+  const name = k => (typeof mdlName === 'function' ? mdlName(k) : k);
+  const lines = fanout.map(f => `${name(f.from)} to ${name(f.to)}: ${f.before.toLocaleString()} rows became ${f.after.toLocaleString()}`);
+  const tip = 'Some rows were counted more than once, so sums and counts here are too high.\n'
+    + lines.join('\n')
+    + '\nA key on the second table repeats (a many-to-many relationship). Check the relationship in Model, or join through a table with one row per key.';
+  const el = document.createElement('span');
+  el.className = 'rpt-visual-warn';
+  el.setAttribute('role', 'status');
+  el.title = tip;
+  el.setAttribute('aria-label', tip.replace(/\n/g, ' '));
+  el.innerHTML = (typeof icon === 'function' ? icon('alert-triangle', { size: 12 }) : '') + '<span>Totals may be inflated</span>';
+  const title = head.querySelector('.rpt-visual-title');
+  if (title && title.nextSibling) head.insertBefore(el, title.nextSibling); else head.appendChild(el);
+}
+
 function renderOneVisual(v) {
   const holder = document.getElementById('rptVisualBody-' + v.id);
   if (!holder) return;
+  rptMarkFanout(v, null);
 
   if (!IMPLEMENTED_VISUAL_TYPES.has(v.type)) {
     // Reached only by a visual saved with a type this version cannot draw
@@ -866,6 +893,7 @@ function renderOneVisual(v) {
   filteredRows = applyReportScopedFilters(filteredRows, v);
 
   renderVisualFromRows(holder, view, filteredRows);
+  rptMarkFanout(v, source.fanout);
 }
 
 // Everything from "we have the rows" onwards, shared by both engines so a

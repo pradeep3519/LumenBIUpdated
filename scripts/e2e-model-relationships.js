@@ -318,6 +318,61 @@ const check = (label, cond, detail) => {
   });
   check('the multi-table visual is flagged so the pushdown skips it', pushdown.multi === true);
 
+  console.log('\nA join that duplicates rows is flagged\n');
+  // The sound one-to-many visual from above has no warning.
+  const sound = await page.evaluate(async () => {
+    const v = currentPage().visuals[0];
+    renderReportCanvas();
+    await new Promise(r => setTimeout(r, 300));
+    return { warn: !!document.querySelector(`.rpt-visual[data-id="${v.id}"] .rpt-visual-warn`), fanout: tileSourceRows(v).fanout };
+  });
+  check('a sound one-to-many join shows no warning', !sound.warn && Array.isArray(sound.fanout) && sound.fanout.length === 0, JSON.stringify(sound));
+
+  // Holdings and Fund Performance both repeat FundID: joining them
+  // multiplies every holding by every month of its fund.
+  const mm = await page.evaluate(async () => {
+    await fetchTableForModel('sample:FundPerformance');
+    relationships.push({ id: 'relMM', fromTable: 'sample:Holdings', toTable: 'sample:FundPerformance',
+      clauses: [{ fromCol: 'FundID', toCol: 'FundID' }], type: 'left', active: true });
+    invalidateModelJoins();
+    addReportVisual('column');
+    const v = currentPage().visuals[currentPage().visuals.length - 1];
+    v.tableKey = 'sample:Holdings';
+    addFieldToVisualDefaultWell(v, { field: 'MarketValue', isMeasure: false, table: 'sample:Holdings' });
+    addFieldToVisualDefaultWell(v, { field: 'Manager', isMeasure: false, table: 'sample:FundPerformance' });
+    for (let i = 0; i < 40 && !tileSourceRows(v).ready; i++) await new Promise(r => setTimeout(r, 100));
+    renderReportCanvas();
+    await new Promise(r => setTimeout(r, 400));
+    const warn = document.querySelector(`.rpt-visual[data-id="${v.id}"] .rpt-visual-warn`);
+    const src = tileSourceRows(v);
+    return { id: v.id, text: warn && warn.textContent, tip: warn && warn.title, fanout: src.fanout,
+      holdings: tableCache['sample:Holdings'].rows.length, rows: src.rows.length };
+  });
+  check('the many-to-many visual says its totals may be inflated', mm.text === 'Totals may be inflated', JSON.stringify(mm));
+  check('...and the fan-out is measured, not guessed',
+    mm.fanout && mm.fanout.length === 1 && mm.fanout[0].before === mm.holdings && mm.fanout[0].after === mm.rows && mm.rows > mm.holdings,
+    JSON.stringify(mm.fanout));
+  check('...with the tables and row counts in the explanation',
+    /Holdings/.test(mm.tip || '') && /Fund Performance/.test(mm.tip || '') && (mm.tip || '').includes(mm.holdings.toLocaleString()), mm.tip);
+
+  const fixed = await page.evaluate(async id => {
+    relationships = relationships.filter(r => r.id !== 'relMM');
+    relationships.push({ id: 'relOK', fromTable: 'sample:Holdings', toTable: 'sample:FundPerformance',
+      clauses: [{ fromCol: 'FundID', toCol: 'FundID' }, { fromCol: 'Date', toCol: 'Date' }], type: 'left', active: true });
+    invalidateModelJoins();
+    const v = findVisual(id);
+    for (let i = 0; i < 40 && !tileSourceRows(v).ready; i++) await new Promise(r => setTimeout(r, 100));
+    renderReportCanvas();
+    await new Promise(r => setTimeout(r, 400));
+    const out = { warn: !!document.querySelector(`.rpt-visual[data-id="${id}"] .rpt-visual-warn`), fanout: tileSourceRows(v).fanout };
+    relationships = relationships.filter(r => r.id !== 'relOK');
+    currentPage().visuals = currentPage().visuals.filter(x => x.id !== id);
+    invalidateModelJoins();
+    return out;
+  }, mm.id);
+  check('joining on a key that is unique on the far side clears the warning',
+    !fixed.warn && Array.isArray(fixed.fanout) && fixed.fanout.length === 0, JSON.stringify(fixed));
+
   console.log('\nDashboard uses the same resolution\n');
   const dash = await page.evaluate(async () => {
     const spec = {

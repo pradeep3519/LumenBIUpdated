@@ -2512,3 +2512,11 @@ html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0
 #calcViewWrap .tf-missing { color: var(--danger, var(--destructive)); }
 #calcViewWrap select.tf-missing { border-color: var(--danger, var(--destructive)) !important; }
 #calcViewWrap .tf-missing-note { color: var(--danger, var(--destructive)); }
+
+/* "Totals may be inflated" on a visual whose join duplicated rows
+   (rptMarkFanout, 2026-12-29). Always visible, unlike the hover actions:
+   it is about the numbers, not an editing aid. */
+.rpt-visual-warn { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 1px 6px;
+  font-size: 10.5px; font-weight: 500; color: var(--warning); border-radius: var(--radius-sm, 2px);
+  background: color-mix(in oklch, var(--warning) 12%, transparent); cursor: help; white-space: nowrap; }
+.rpt-visual-warn svg { width: 12px; height: 12px; }

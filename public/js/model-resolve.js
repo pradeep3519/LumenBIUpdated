@@ -241,7 +241,7 @@ function resolveModelRows(tables, onReady, prefs) {
   const key = modelJoinKey(plan, prefs);
   if (modelJoinCache.has(key)) {
     const hit = modelJoinCache.get(key);
-    return { status: 'ready', rows: hit.rows, ownership: hit.ownership };
+    return { status: 'ready', rows: hit.rows, ownership: hit.ownership, fanout: hit.fanout };
   }
   if (modelJoinInFlight.has(key)) return { status: 'pending' };
 
@@ -265,16 +265,24 @@ function resolveModelRows(tables, onReady, prefs) {
   const baseRows = tableCache[plan.base].rows;
   Object.keys(baseRows[0] || {}).forEach(c => { ownership[c] = { table: plan.base, field: c }; });
 
+  // A left join from the fact table keeps its row count unless a key on the
+  // far side matches more than once. When it doesn't, rows were duplicated
+  // and every sum and count built on them is inflated: a many-to-many
+  // relationship, or a "dimension" with a repeated key. Record each step that
+  // did it, so the visual can say so instead of showing a wrong total.
+  const fanout = [];
   let rows = baseRows;
   plan.edges.forEach(edge => {
+    const before = rows.length;
     rows = joinOnce(rows, tableCache[edge.to].rows, clausesForEdge(edge), edge.to, ownership, prefs);
+    if (rows.length > before) fanout.push({ from: edge.from, to: edge.to, before, after: rows.length });
   });
 
-  modelJoinCache.set(key, { rows, ownership });
+  modelJoinCache.set(key, { rows, ownership, fanout });
   while (modelJoinCache.size > MODEL_JOIN_CACHE_MAX) {
     modelJoinCache.delete(modelJoinCache.keys().next().value);
   }
-  return { status: 'ready', rows, ownership };
+  return { status: 'ready', rows, ownership, fanout };
 }
 
 // ── Working out which tables a visual needs ────────────────────────────────

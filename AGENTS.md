@@ -240,6 +240,13 @@ gets implemented. It applies to every phase after Phase 0.
   those are upgraded. Shades blend in oklab (oklch swung the light end to
   pink). It renders inside `renderVisualFromRows`, so filters, pushdown and
   export apply as to any chart. Sample Holdings has a `Country` column for it.
+- **Inflated totals are flagged (2026-12-29).** `resolveModelRows` measures
+  each join step: a left join from the fact table that ends with more rows
+  than it started had a repeating key on the far side, so sums and counts
+  are too high. It returns `fanout` ({from, to, before, after}); Report
+  shows "Totals may be inflated" in the visual's header with the tables
+  and row counts (`rptMarkFanout`, cleared on every render). Model's join
+  panel already explains many-to-many and offers a bridge table.
 - **Roles stay reports-only (2026-12-29, Pradeep's choice).** Workspaces
   decide which reports someone can open; which rows they can read is their
   own SQL login's business. Model's Roles are not enforced, on purpose.
