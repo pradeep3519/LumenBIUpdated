@@ -2,7 +2,8 @@
    scripts/e2e-visual-types.js — every visual in the Report gallery draws.
 
    With one category and one measure, every type the gallery offers (except
-   Map, which says honestly that it needs boundary data) must draw real marks
+   Map, which needs a column of country names and has its own suite,
+   e2e-map.js) must draw real marks
    and no "nothing to plot" message. Then two layouts that were broken:
    the funnel's labels must not sit on its segments and its change figures
    must match the data, and the gauge must be a half circle whose needle
@@ -48,7 +49,7 @@ const check = (label, cond, detail) => {
   const results = await page.evaluate(async ({ num, cat }) => {
     const out = [];
     for (const t of reportGalleryTypes()) {
-      if (t.id === 'map') continue;
+      if (t.id === 'map') continue;   // needs country names: e2e-map.js
       const pg = currentPage(); pg.visuals = [];
       addReportVisual(t.id);
       const v = pg.visuals[0];

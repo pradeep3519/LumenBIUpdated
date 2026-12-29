@@ -756,7 +756,6 @@ function computeAllVisibleVisuals() {
 }
 
 const UNAVAILABLE_VISUAL_REASONS = {
-  map: 'Maps are not available: they need geographic boundary data, which this model does not have. Pick another type in the Visualizations pane.',
   default: 'This visual type is not available in this version. Pick another type in the Visualizations pane.',
 };
 
@@ -912,6 +911,7 @@ function renderVisualFromRows(holder, v, filteredRows) {
     if (v.type === 'card') fitCardValue(holder);
     return;
   }
+  if (v.type === 'map' && typeof rptRenderMap === 'function') { rptRenderMap(holder, v, chartData); return; }
   const cv = document.createElement('canvas');
   holder.innerHTML = '';
   holder.appendChild(cv);

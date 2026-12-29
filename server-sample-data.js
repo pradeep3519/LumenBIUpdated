@@ -184,21 +184,21 @@ FUND_DEFS.forEach(f => {
 
 // ── 3. HOLDINGS (quarterly position snapshots) ─────────────────────────────
 const SECURITIES = [
-  { Ticker: 'AAPL',  Company: 'Apple Inc.',            Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America' },
-  { Ticker: 'MSFT',  Company: 'Microsoft Corp.',       Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America' },
-  { Ticker: 'NVDA',  Company: 'NVIDIA Corp.',          Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America' },
-  { Ticker: 'JPM',   Company: 'JPMorgan Chase',        Sector: 'Financials',       AssetClass: 'Equity',      Region: 'North America' },
-  { Ticker: 'HSBA',  Company: 'HSBC Holdings',         Sector: 'Financials',       AssetClass: 'Equity',      Region: 'Europe' },
-  { Ticker: 'NESN',  Company: 'Nestle SA',             Sector: 'Consumer Staples', AssetClass: 'Equity',      Region: 'Europe' },
-  { Ticker: 'ASML',  Company: 'ASML Holding',          Sector: 'Technology',       AssetClass: 'Equity',      Region: 'Europe' },
-  { Ticker: 'TSM',   Company: 'Taiwan Semiconductor',  Sector: 'Technology',       AssetClass: 'Equity',      Region: 'Asia Pacific' },
-  { Ticker: '7203',  Company: 'Toyota Motor Corp.',    Sector: 'Consumer Disc.',   AssetClass: 'Equity',      Region: 'Asia Pacific' },
-  { Ticker: 'XOM',   Company: 'Exxon Mobil',           Sector: 'Energy',           AssetClass: 'Equity',      Region: 'North America' },
-  { Ticker: 'UST10', Company: 'US Treasury 10Y',       Sector: 'Government',       AssetClass: 'Fixed Income',Region: 'North America' },
-  { Ticker: 'BUND10',Company: 'German Bund 10Y',       Sector: 'Government',       AssetClass: 'Fixed Income',Region: 'Europe' },
-  { Ticker: 'HYG',   Company: 'High Yield Corp Credit',Sector: 'Corporate Credit', AssetClass: 'Fixed Income',Region: 'North America' },
-  { Ticker: 'GLD',   Company: 'Gold Bullion',          Sector: 'Precious Metals',  AssetClass: 'Commodity',   Region: 'Global' },
-  { Ticker: 'WTI',   Company: 'WTI Crude Futures',     Sector: 'Energy',           AssetClass: 'Commodity',   Region: 'Global' },
+  { Ticker: 'AAPL',  Company: 'Apple Inc.',            Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America', Country: 'United States' },
+  { Ticker: 'MSFT',  Company: 'Microsoft Corp.',       Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America', Country: 'United States' },
+  { Ticker: 'NVDA',  Company: 'NVIDIA Corp.',          Sector: 'Technology',       AssetClass: 'Equity',      Region: 'North America', Country: 'United States' },
+  { Ticker: 'JPM',   Company: 'JPMorgan Chase',        Sector: 'Financials',       AssetClass: 'Equity',      Region: 'North America', Country: 'United States' },
+  { Ticker: 'HSBA',  Company: 'HSBC Holdings',         Sector: 'Financials',       AssetClass: 'Equity',      Region: 'Europe', Country: 'United Kingdom' },
+  { Ticker: 'NESN',  Company: 'Nestle SA',             Sector: 'Consumer Staples', AssetClass: 'Equity',      Region: 'Europe', Country: 'Switzerland' },
+  { Ticker: 'ASML',  Company: 'ASML Holding',          Sector: 'Technology',       AssetClass: 'Equity',      Region: 'Europe', Country: 'Netherlands' },
+  { Ticker: 'TSM',   Company: 'Taiwan Semiconductor',  Sector: 'Technology',       AssetClass: 'Equity',      Region: 'Asia Pacific', Country: 'Taiwan' },
+  { Ticker: '7203',  Company: 'Toyota Motor Corp.',    Sector: 'Consumer Disc.',   AssetClass: 'Equity',      Region: 'Asia Pacific', Country: 'Japan' },
+  { Ticker: 'XOM',   Company: 'Exxon Mobil',           Sector: 'Energy',           AssetClass: 'Equity',      Region: 'North America', Country: 'United States' },
+  { Ticker: 'UST10', Company: 'US Treasury 10Y',       Sector: 'Government',       AssetClass: 'Fixed Income',Region: 'North America', Country: 'United States' },
+  { Ticker: 'BUND10',Company: 'German Bund 10Y',       Sector: 'Government',       AssetClass: 'Fixed Income',Region: 'Europe', Country: 'Germany' },
+  { Ticker: 'HYG',   Company: 'High Yield Corp Credit',Sector: 'Corporate Credit', AssetClass: 'Fixed Income',Region: 'North America', Country: 'United States' },
+  { Ticker: 'GLD',   Company: 'Gold Bullion',          Sector: 'Precious Metals',  AssetClass: 'Commodity',   Region: 'Global', Country: 'Global' },
+  { Ticker: 'WTI',   Company: 'WTI Crude Futures',     Sector: 'Energy',           AssetClass: 'Commodity',   Region: 'Global', Country: 'Global' },
 ];
 
 const Holdings = [];
@@ -235,6 +235,9 @@ FUND_DEFS.forEach(f => {
         Sector: sec.Sector,
         AssetClass: sec.AssetClass,
         Region: sec.Region,
+        // Where the issuer is based (a country, or Global for commodities),
+        // so the Map visual has something real to show in sample mode.
+        Country: sec.Country,
         Quantity: quantity,
         CostBasis: costBasis,
         MarketPrice: marketPrice,

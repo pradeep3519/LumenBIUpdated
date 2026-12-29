@@ -510,10 +510,18 @@ console.log('\nThe report canvas gate\n');
     [...impl].every(id => !!wells[id]),
     [...impl].filter(id => !wells[id]).join(','));
 
-  // `map` stays out on purpose. If it ever quietly appears in the allow-list
-  // without a renderer, that is a regression back to the empty-chart state.
-  check('map is still honestly disabled — it needs geography the model lacks',
-    !impl.has('map') && vt.some(t => t.id === 'map'));
+  // `map` was held back until there was real boundary data. It is in now,
+  // with its own renderer (report-map.js) and data file; being in the
+  // allow-list without them would be the empty-chart state again.
+  {
+    const fs = require('fs'), path = require('path');
+    const root = path.join(__dirname, '..');
+    const mapSrc = fs.readFileSync(path.join(root, 'public', 'js', 'report-map.js'), 'utf8');
+    const world = JSON.parse(fs.readFileSync(path.join(root, 'public', 'data', 'world-countries.json'), 'utf8'));
+    check('map is enabled, with a renderer and real boundary data',
+      impl.has('map') && /function rptRenderMap\(/.test(mapSrc) && world.countries.length > 150
+        && world.countries.every(c => c.name && c.d && /^M/.test(c.d)));
+  }
 }
 
 console.log('\nLifecycle\n');

@@ -34,11 +34,11 @@ let reportChartInstances = {}; // visual id -> Chart.js instance, mirrors dashCh
    for several phases: selectable in the picker, unimplemented behind it. They
    are real now, drawn by public/js/bkcharts.js like everything else here.
 
-   `map` is still out, and deliberately. A choropleth needs geographic
-   boundary data, which this model has no concept of; one built against a
-   hand-typed country list would look authoritative and be wrong. Same
-   reasoning that keeps time intelligence out of the DAX engine until a date
-   table is a real model concept. */
+   `map` was held back until there was real boundary data: one built
+   against a hand-typed country list would look authoritative and be wrong.
+   It is in now (2026-12-29), drawn by report-map.js from Natural Earth
+   boundaries with ISO 3166 names and codes, and anything that matches no
+   country is listed under the map rather than dropped. */
 const IMPLEMENTED_VISUAL_TYPES = new Set([
   // Tables and single values
   'card', 'kpi', 'table', 'matrix', 'slicer',
@@ -57,6 +57,9 @@ const IMPLEMENTED_VISUAL_TYPES = new Set([
 
   // Flow and single value
   'funnel', 'sankey', 'gauge',
+
+  // Location
+  'map',
 ]);
 
 const VISUAL_TYPES = [
@@ -119,7 +122,7 @@ WELL_LAYOUTS.treemap = [{ key: 'rows', label: 'Category' }, { key: 'cols', label
 WELL_LAYOUTS.waterfall = [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }];
 WELL_LAYOUTS.funnel = [{ key: 'rows', label: 'Category' }, { key: 'values', label: 'Values' }];
 WELL_LAYOUTS.gauge = [{ key: 'values', label: 'Value' }];
-WELL_LAYOUTS.map = [{ key: 'rows', label: 'Location' }, { key: 'values', label: 'Size' }];
+WELL_LAYOUTS.map = [{ key: 'rows', label: 'Location' }, { key: 'values', label: 'Color saturation' }];
 
 /* Wells for the types the SVG engine added. The labels are the point: a well
    called "Values" tells you nothing, where "Stages" on a funnel and "From" on

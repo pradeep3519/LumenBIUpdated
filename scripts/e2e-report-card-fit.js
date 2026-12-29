@@ -46,7 +46,9 @@ const check = (label, cond, detail) => {
     const out = { wide: mk(20, 20, 640), narrow: mk(20, 180, 230), tiny: mk(300, 180, 120), map: null };
     addReportVisual('table');
     const m = currentPage().visuals[currentPage().visuals.length - 1];
-    Object.assign(m, { type: 'map', x: 700, y: 20, w: 300, h: 200 });
+    // A type this version cannot draw (a report saved by a newer version,
+    // say). Map used to be the example; it draws now (e2e-map.js).
+    Object.assign(m, { type: 'notAVisualType', x: 700, y: 20, w: 300, h: 200 });
     out.map = m.id;
     renderReportCanvas();
     return out;
@@ -83,7 +85,7 @@ const check = (label, cond, detail) => {
 
   console.log('\nA visual this version cannot draw\n');
   const mapText = await page.evaluate(vid => document.getElementById('rptVisualBody-' + vid).innerText, ids.map);
-  check('a Map visual says why it is empty, in plain words', /geographic boundary data/.test(mapText), mapText);
+  check('a visual of a type this version cannot draw says so, in plain words', /not available in this version/.test(mapText), mapText);
   check('...and what to do about it', /Visualizations pane/.test(mapText), mapText);
   check('...with no developer wording', !/renderer|phase|not built/i.test(mapText), mapText);
   check('no uncaught page errors', errors.length === 0, errors);
