@@ -260,6 +260,25 @@ function setVisualFont(v, id) {
   renderOneVisual(v);
 }
 
+// Effects (Format > General > Effects), as Power BI's: a background, a
+// border and a shadow, each on or off per visual. Visuals sit on the page
+// with no border and no shadow unless asked; a visual saved before this has
+// no `effects` and gets the same defaults.
+const RPT_EFFECT_DEFAULTS = { background: true, border: false, shadow: false };
+function rptEffects(v) { return Object.assign({}, RPT_EFFECT_DEFAULTS, (v && v.effects) || {}); }
+function rptApplyEffects(el, v) {
+  const fx = rptEffects(v);
+  el.classList.toggle('fx-border', !!fx.border);
+  el.classList.toggle('fx-shadow', !!fx.shadow);
+  el.classList.toggle('fx-nobg', !fx.background);
+}
+function setVisualEffect(v, key, on) {
+  if (!(key in RPT_EFFECT_DEFAULTS)) return;
+  v.effects = Object.assign(rptEffects(v), { [key]: !!on });
+  document.querySelectorAll(`.rpt-visual[data-id="${CSS.escape(String(v.id))}"]`)
+    .forEach(el => { if (!el.classList.contains('rpt-focus-frame')) rptApplyEffects(el, v); });
+}
+
 // <select> for a font: first entry is the inherited value, then the list.
 function reportFontSelectHtml(id, selected, inheritLabel) {
   const opts = (typeof LM_FONT_FAMILIES !== 'undefined' ? LM_FONT_FAMILIES : []);
@@ -380,6 +399,7 @@ function buildVisualElement(v) {
   el.style.zIndex = v.z || 1;
   el.dataset.id = v.id;
   el.dataset.type = v.type;   // lets the stylesheet treat cards, tables and charts differently
+  rptApplyEffects(el, v);
 
   const head = document.createElement('div');
   head.className = 'rpt-visual-head';

@@ -387,6 +387,51 @@ const check = (label, cond, detail) => {
   await page.keyboard.press('Space');
   await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
 
+  console.log('\nVisuals without a frame\n');
+  const frame = id => page.evaluate(id => {
+    const el = document.querySelector(`#reportCanvas .rpt-visual[data-id="${id}"]`);
+    const cs = getComputedStyle(el);
+    return { border: cs.borderTopColor, shadow: cs.boxShadow, bg: cs.backgroundColor, cls: el.className };
+  }, id);
+  const other = await page.evaluate(id => {
+    const o = currentPage().visuals.find(x => x.id !== id);
+    selectedVisualIds = [id]; renderReportCanvas();
+    return o ? o.id : null;
+  }, ctl.id);
+  if (other) {
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(200);
+    const rest = await frame(other);
+    check('an unselected visual has no border and no shadow', /rgba\(0, 0, 0, 0\)|transparent/.test(rest.border) && rest.shadow === 'none', rest);
+    await page.hover(`#reportCanvas .rpt-visual[data-id="${other}"] .rpt-visual-body`);
+    await page.waitForTimeout(250);
+    const hov = await frame(other);
+    check('hovering shows a faint outline while editing', !/rgba\(0, 0, 0, 0\)/.test(hov.border), hov);
+  }
+  const sel = await frame(ctl.id);
+  check('the selected visual carries the accent outline', sel.shadow !== 'none' && /selected/.test(sel.cls), sel);
+  await page.click('#rptToolStrip .lm-tool[data-tool="format"]');
+  await page.evaluate(() => { rfpSub = 'general'; renderPropertiesPanel(); });
+  await page.click('[data-rfp-card="g:effects"] .rfp-head');
+  const fxRows = await page.$$eval('[data-rfp-card="g:effects"] .rpt-switch-row .rsr-title', ts => ts.map(t => t.textContent));
+  check('General has an Effects card with Background, Visual border and Shadow',
+    JSON.stringify(fxRows) === '["Background","Visual border","Shadow"]', fxRows);
+  await page.click('label[for="rfpFxBorder"]');
+  await page.click('label[for="rfpFxShadow"]');
+  const on = await page.evaluate(id => findVisual(id).effects, ctl.id);
+  check('turning on border and shadow is saved on the visual', on && on.border === true && on.shadow === true && on.background === true, on);
+  await page.evaluate(id => { selectedVisualIds = []; renderReportCanvas(); }, ctl.id);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(200);
+  const fxOn = await frame(ctl.id);
+  check('...and drawn: a border and a shadow at rest', !/rgba\(0, 0, 0, 0\)/.test(fxOn.border) && fxOn.shadow !== 'none', fxOn);
+  await page.evaluate(id => { const v = findVisual(id); setVisualEffect(v, 'background', false); }, ctl.id);
+  check('Background off leaves the visual transparent', /rgba\(0, 0, 0, 0\)|transparent/.test((await frame(ctl.id)).bg));
+  await page.evaluate(id => { const v = findVisual(id); delete v.effects; selectedVisualIds = [id]; rfpSub = 'visual'; renderReportCanvas(); renderPropertiesPanel(); }, ctl.id);
+  check('a visual saved without effects gets the frameless default', await page.evaluate(() => {
+    const fx = rptEffects({}); return fx.background && !fx.border && !fx.shadow; }));
+  await page.click('#rptToolStrip .lm-tool[data-tool="build"]');
+
   console.log('\nFilter cards\n');
   await page.click('#rptToolStrip .lm-tool[data-tool="filters"]');
   const fc = await page.evaluate(() => {

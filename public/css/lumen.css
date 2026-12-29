@@ -361,11 +361,12 @@ body.lm-rail .lm-collapse-btn svg{transform:rotate(180deg);}
    the visuals. The colour comes from the border token, not the old dark-theme
    rgba, so it is a faint guide in light mode rather than graph paper. */
 .rpt-canvas-wrap{background-image:none;background-color:var(--bg);}
+/* Dots at the snap points, not lines (2026-12-29): with visuals drawn
+   without a frame, ruled lines made every white visual read as a box laid
+   over graph paper. Dots mark the same 20px snap and fall away behind them. */
 .rpt-canvas{
-  background-image:
-    linear-gradient(color-mix(in oklab,var(--border) 70%,transparent) 1px,transparent 1px),
-    linear-gradient(90deg,color-mix(in oklab,var(--border) 70%,transparent) 1px,transparent 1px);
-  background-size:20px 20px;}
+  background-image:radial-gradient(circle,color-mix(in oklab,var(--muted) 45%,transparent) 1px,transparent 1.4px);
+  background-size:20px 20px;background-position:-10px -10px;}
 body.lm-nogrid .rpt-canvas,body.lm-nogrid .rpt-page,.rpt-preview-mode .rpt-canvas{background-image:none !important;}
 
 /* ── Column quality bar (Data) ──────────────────────────────────────────
@@ -2059,3 +2060,37 @@ body.rpt-dragging-field #rptPropsBody .pbi-well-empty { border-color: var(--acce
 .rsr-input:focus-visible + .rsr-switch { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rpt-num-row { cursor: default; }
 #pbiRail .rpt-num-input { width: 96px; text-align: right; font-family: var(--font-mono); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Visuals without a frame (2026-12-29). As in Power BI, a visual sits on the
+   page with no border and no shadow; Format > General > Effects turns on a
+   border, a shadow or drops the background (fx-border, fx-shadow, fx-nobg,
+   set by rptApplyEffects). While editing, hovering shows a faint outline so
+   the visual's edge can be found, and the selected one carries the accent
+   outline. Reading (preview, viewer, PDF export) shows only the effects.
+   ══════════════════════════════════════════════════════════════════════════ */
+.rpt-visual { border: 1px solid transparent; box-shadow: none; transition: border-color .12s ease, box-shadow .12s ease; }
+html[data-theme="dark"] .rpt-visual { box-shadow: none; }
+.rpt-visual.fx-border { border-color: var(--border); }
+.rpt-visual.fx-shadow { box-shadow: 0 1px 2px oklch(25% .02 265/.07), 0 3px 8px oklch(25% .02 265/.08); }
+html[data-theme="dark"] .rpt-visual.fx-shadow { box-shadow: 0 1px 3px oklch(0 0 0/.4), 0 4px 12px oklch(0 0 0/.3); }
+.rpt-visual.fx-nobg { background: transparent; }
+
+body:not(.lm-viewer-mode) #pivotViewWrap:not(.rpt-preview-mode) .rpt-visual:not(.selected):hover {
+  border-color: color-mix(in oklch, var(--accent) 30%, var(--border));
+}
+.rpt-visual.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.rpt-visual.selected.fx-shadow { box-shadow: 0 0 0 1px var(--accent), 0 3px 8px oklch(25% .02 265/.08); }
+.rpt-visual.drop-target { border-color: var(--accent); border-style: dashed; }
+
+/* Reading: selection is an editing aid, so it leaves no trace. */
+.rpt-preview-mode .rpt-visual.selected, .lm-viewer-mode .rpt-visual.selected { border-color: transparent; box-shadow: none; }
+.rpt-preview-mode .rpt-visual.selected.fx-border, .lm-viewer-mode .rpt-visual.selected.fx-border { border-color: var(--border); }
+.rpt-preview-mode .rpt-visual.selected.fx-shadow, .lm-viewer-mode .rpt-visual.selected.fx-shadow {
+  box-shadow: 0 1px 2px oklch(25% .02 265/.07), 0 3px 8px oklch(25% .02 265/.08);
+}
+.lm-exporting .rpt-visual.selected:not(.fx-border) { border-color: transparent !important; }
+.lm-exporting .rpt-visual.selected.fx-border { border-color: var(--border) !important; }
+
+/* Focus mode is a window over the report, so it keeps a frame. */
+.rpt-visual.rpt-focus-frame { border-color: var(--border); box-shadow: var(--shadow-float, 0 12px 32px var(--overlay)); }

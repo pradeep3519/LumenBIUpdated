@@ -195,6 +195,15 @@ gets implemented. It applies to every phase after Phase 0.
   values, measure; `data-kind` on `.fr-icon`), wells hold pills
   (`.pbi-well-item.wi-<kind>`), and Analytics / Interact are switch rows
   (`rptSwitchRow`: a real checkbox, visually hidden, drives the switch).
+- **Visuals have no frame by default (2026-12-29)**, as in Power BI.
+  Format > General > Effects switches a background, border and shadow per
+  visual (`v.effects`, defaults in `RPT_EFFECT_DEFAULTS`; `rptEffects(v)`,
+  `setVisualEffect(v, key, on)`, `rptApplyEffects(el, v)` in
+  report-canvas-ui.js, classes `fx-border` / `fx-shadow` / `fx-nobg`). A
+  visual saved before this has no `effects` and gets the defaults. Editing
+  shows a faint outline on hover and the accent outline on selection;
+  reading shows only the effects. The edit grid is dots at the 20px snap
+  points, not lines. PDF export still drops shadows, as before.
 - **Overview | Develop (2026-12-22).** Everyone lands on Overview after
   signing in (`lmIsFreshSignIn` in `overview.js`; a reload restores the last
   view, and a navigation that happens before the 350ms start-up landing

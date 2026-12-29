@@ -2,7 +2,7 @@
    report-format-pane.js — the Report's Format tab, laid out as Power BI's.
 
    Two sub-tabs: Visual (what the chart engine can style for this type) and
-   General (title, font, size and position). A search box filters the cards
+   General (title, font, effects, size and position). A search box filters the cards
    by name or setting. A card whose section has a "Show ..." switch carries
    that switch in its header, so a section can be turned off without opening
    it. The controls themselves are the shared ones from viz-pane.js
@@ -49,6 +49,19 @@ function rfpGeneralCards(v) {
       if (fsel) fsel.addEventListener('change', () => {
         fsel.style.fontFamily = fsel.value ? lmFontStack(fsel.value) : '';
         setVisualFont(v, fsel.value);
+      });
+    } },
+    { id: 'g:effects', name: 'Effects', terms: 'background border outline shadow frame box card fill', build: body => {
+      const fx = typeof rptEffects === 'function' ? rptEffects(v) : {};
+      const rows = [
+        ['background', 'rfpFxBackground', 'Background', 'A fill behind the visual, in the page colour'],
+        ['border', 'rfpFxBorder', 'Visual border', 'A hairline around the visual'],
+        ['shadow', 'rfpFxShadow', 'Shadow', 'Lifts the visual off the page'],
+      ];
+      body.innerHTML = rows.map(([k, id, t, h]) => rptSwitchRow(id, t, h, !!fx[k])).join('');
+      rows.forEach(([k, id]) => {
+        const i = body.querySelector('#' + id);
+        if (i) i.addEventListener('change', () => setVisualEffect(v, k, i.checked));
       });
     } },
     { id: 'g:pos', name: 'Size and position', terms: 'width height x y left top', build: body => {
