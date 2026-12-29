@@ -282,6 +282,17 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('transform: step controls are icons, not triangle glyphs', !tf.glyphs && tf.icons, JSON.stringify(tf));
   await page.evaluate(() => { while (transformQueries.length) deleteTransformQuery(transformQueries[0].id); });
 
+  // ── Layout's field tree (shared with the Pivot Builder) ────────────────
+  await page.evaluate(() => lmGoto('layout'));
+  await page.waitForTimeout(800);
+  const ft = await page.evaluate(() => ({
+    heads: [...document.querySelectorAll('#rbFieldList .ft-table-name')].map(e => e.textContent),
+    icons: [...document.querySelectorAll('#rbFieldList .ft-col')].every(c => !!c.querySelector('.ft-icon svg') && !!c.dataset.kind),
+    letters: [...document.querySelectorAll('#rbFieldList .ft-icon')].some(i => /^[\u2211A]$/.test(i.textContent.trim())),
+  }));
+  check('layout: the field tree names tables, not keys', ft.heads.length > 0 && !ft.heads.some(h => /^[a-z]+:/.test(h)), ft.heads);
+  check('layout: fields carry type icons, not the sum sign and "A"', ft.icons && !ft.letters, JSON.stringify(ft));
+
   // ── Undo/redo is wired to real state ───────────────────────────────────
   await page.evaluate(() => lmGoto('report'));
   await page.waitForTimeout(900);

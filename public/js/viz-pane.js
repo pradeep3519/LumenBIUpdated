@@ -116,8 +116,12 @@ function renderFieldsTree(listId, searchId, makeDragPayload) {
 
     const head = document.createElement('div');
     head.className = 'ft-table-head';
-    head.innerHTML = `<span class="ft-caret">${open ? '\u25bc' : '\u25b6'}</span>
-      <span class="ft-table-name">${escHtml(tbl)}</span>
+    // Groups are keyed by fieldSource, which holds the table key (DAX reads
+    // it); the heading shows the table's name, as Model does (mdlName).
+    const shown = typeof mdlName === 'function' ? mdlName(tbl) : tbl;
+    const caret = typeof icon === 'function' ? icon(open ? 'chevron-down' : 'chevron-right', { size: 12 }) : (open ? '\u25bc' : '\u25b6');
+    head.innerHTML = `<span class="ft-caret">${caret}</span>
+      <span class="ft-table-name" title="${escAttr(shown)}">${escHtml(shown)}</span>
       <span class="ft-table-count">${groups[tbl].length}</span>`;
     head.addEventListener('click', () => {
       fieldTreeOpen[tbl] = !open;
@@ -132,9 +136,15 @@ function renderFieldsTree(listId, searchId, makeDragPayload) {
         const col = document.createElement('div');
         col.className = `ft-col ${f.type}`;
         col.draggable = true;
-        col.innerHTML = `<span class="ft-icon">${f.type === 'num' ? '\u2211' : 'A'}</span>
+        // Report's type icons (rptFieldKind): number, text or date.
+        const kind = typeof rptFieldKind === 'function'
+          ? rptFieldKind(f.name, fieldSource[f.name] || currentTable, f.type === 'num', false)
+          : (f.type === 'num' ? 'number' : 'text');
+        col.dataset.kind = kind;
+        const ic = typeof rptKindIconHtml === 'function' ? rptKindIconHtml(kind) : (f.type === 'num' ? '\u2211' : 'A');
+        col.innerHTML = `<span class="ft-icon">${ic}</span>
           <span class="ft-col-name">${escHtml(f.name)}</span>`;
-        col.title = `${f.name} \u2014 from ${tbl}`;
+        col.title = `${f.name} \u2014 from ${shown}`;
         col.addEventListener('dragstart', () => { dragField = makeDragPayload(f); col.classList.add('dragging'); });
         col.addEventListener('dragend', () => col.classList.remove('dragging'));
         cols.appendChild(col);

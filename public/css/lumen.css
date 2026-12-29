@@ -2400,3 +2400,40 @@ html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0
 #dashViewWrap .viz-chip { background: transparent; border: 0; border-radius: var(--radius-md, 3px); padding: 8px; }
 #dashViewWrap .viz-chip:hover { background: color-mix(in oklch, var(--surface2) 70%, transparent); }
 #dashViewWrap .viz-chip.active { background: color-mix(in oklch, var(--accent) 12%, transparent); }
+
+/* ── Field tree icons (2026-12-29) ─────────────────────────────────────────
+   renderFieldsTree (viz-pane.js, Layout and the Pivot Builder) now draws
+   Report's type icons and chevrons instead of the sum sign, "A" and
+   triangles; size them here, for every place the tree appears. */
+.ft-caret { display: inline-flex; width: 12px; font-size: 0; }
+.ft-caret svg { width: 12px; height: 12px; color: var(--muted); }
+.ft-col .ft-icon { display: inline-flex; width: 13px; font-size: 0; }
+.ft-col .ft-icon svg { width: 13px; height: 13px; }
+.ft-col[data-kind="number"] .ft-icon { color: var(--accent); }
+.ft-col[data-kind="text"] .ft-icon { color: var(--muted); }
+.ft-col[data-kind="date"] .ft-icon { color: var(--chart-2); }
+.ft-table-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Layout without boxes (2026-12-29). Each section was a rounded bordered
+   panel on grey, the search a grey slab, and Excel and PDF were green and
+   amber buttons (amber is the measure colour). Now one surface with the
+   sections divided by hairlines, an outlined search, and plain export
+   buttons. The drop zones keep their dashed outline: they are drop
+   targets, as Report's empty wells are. Scoped to #reportViewWrap.
+   ══════════════════════════════════════════════════════════════════════════ */
+#reportViewWrap .rb-main { background: var(--lm-surface); padding: 20px 28px; }
+#reportViewWrap .rb-panel { background: none; border: 0; border-radius: 0; padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--border); }
+#reportViewWrap .rb-panel:last-child { border-bottom: 0; }
+#reportViewWrap .rb-panel h4 { font-size: 14px; }
+#reportViewWrap .rb-sidebar h3 { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 600; }
+#reportViewWrap .rb-col-dropzone, #reportViewWrap .rb-dim-dropzone { border-radius: var(--radius-md, 3px); }
+#reportViewWrap .ft-table-head { background: none; }
+#reportViewWrap .ft-table-head:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); }
+#reportViewWrap .field-search {
+  background-color: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
+  padding: 6px 9px 6px 30px; font-size: 12.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
+}
+#reportViewWrap .field-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
