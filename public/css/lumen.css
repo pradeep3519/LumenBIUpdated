@@ -2144,3 +2144,51 @@ body:not(.lm-viewer-mode) #pivotViewWrap:not(.rpt-preview-mode) .rpt-visual:not(
 .lm-home .lm-ask .sug { border: 0; margin-top: 2px; padding: 7px 8px; border-radius: var(--radius-sm, 2px); }
 .lm-home .lm-ask .sug:first-of-type { margin-top: 8px; }
 .lm-home .lm-ask .sug:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); color: var(--accent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Explore without panels (2026-12-29). The picker, the analysis and Ask
+   data were a dozen bordered panels with grey uppercase header strips;
+   suggestions were dashed boxes inside a grey box. Now one surface in three
+   columns divided by hairlines: KPIs are a single strip divided by rules
+   (four in a row; the 168px minimum used to wrap the fourth onto a row of
+   its own), charts and lists sit under sentence-case headings, and the
+   suggestions are rows. Scoped to .lm-explore.
+   ══════════════════════════════════════════════════════════════════════════ */
+.lm-explore { background: var(--lm-surface); gap: 0; padding: 0; }
+.lm-explore .lm-card { background: none; border: 0; border-radius: 0; overflow: visible; }
+.lm-explore .lm-card > header { padding: 0 0 8px; border-bottom: 0; background: none; height: auto; min-height: 0;
+  box-shadow: none; position: static; }
+.lm-explore .lm-card > header h2 { font: 600 13.5px var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; }
+.lm-explore .lm-chip { background: none; border-color: transparent; color: var(--muted); padding-right: 0; }
+
+.lm-explore .lm-picker { padding: 18px 16px; border-right: 1px solid var(--border); }
+.lm-explore .lm-picker > .h { font: 600 13.5px var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--text); margin-bottom: 12px; }
+.lm-explore .lm-picker .grp { font-size: 11px; text-transform: none; letter-spacing: 0; margin: 16px 0 4px; }
+.lm-explore .lm-picker button.on { background: color-mix(in oklch, var(--accent) 9%, transparent); }
+
+.lm-explore .lm-explore-main { padding: 18px 22px 22px; gap: 28px; }
+.lm-explore .lm-kpis { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 0;
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.lm-explore .lm-kpi { background: none; border: 0; border-radius: 0; padding: 12px 16px; min-width: 0; }
+.lm-explore .lm-kpi + .lm-kpi { border-left: 1px solid var(--border); }
+.lm-explore .lm-kpi:first-child { padding-left: 2px; }
+.lm-explore .lm-kpi .l { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.lm-explore .lm-kpi .v { font-family: var(--font-display); font-size: 22px; }
+.lm-explore .lm-chartbox { padding: 4px 0 0; }
+.lm-explore .lm-explore-row { gap: 32px; }
+.lm-explore .lm-contrib { padding: 8px 2px; }
+.lm-explore .lm-contrib:first-child { border-top: 1px solid var(--border); }
+.lm-explore .lm-contrib:last-child { border-bottom: 1px solid var(--border); }
+.lm-explore .lm-contrib:hover { background: color-mix(in oklch, var(--surface2) 55%, transparent); }
+
+.lm-explore .lm-ask-panel { border-left: 1px solid var(--border); padding: 18px 16px; }
+.lm-explore .lm-ask-panel .body { padding: 0; gap: 20px; }
+.lm-explore .lm-ask-panel .qbox { background: none; border: 0; border-radius: 0; padding: 0; }
+.lm-explore .lm-ask-panel .qbox .l, .lm-explore .lm-ask-panel .sec { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.lm-explore .lm-xsuggest { gap: 0; margin-top: 6px; }
+.lm-explore .lm-xsuggest button { border: 0; background: none; color: var(--text); padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius-sm, 2px); font-size: 12px; }
+.lm-explore .lm-xsuggest button:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); color: var(--accent); }
+.lm-explore .lm-ask-panel .visual { border: 0; border-radius: 0; padding: 0; border-top: 1px solid var(--border); padding-top: 8px; }
+.lm-explore .lm-showcalc { background: none; border: 0; padding: 6px 0; color: var(--accent); }
+.lm-explore .lm-showcalc:hover { text-decoration: underline; }

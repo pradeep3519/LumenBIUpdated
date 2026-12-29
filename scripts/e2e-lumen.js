@@ -259,6 +259,13 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('explore KPIs are not placeholders', explore.kpis.some(v => v && v !== '—'), JSON.stringify(explore.kpis));
   check('explore wrote an analysis sentence', explore.analysis.length > 40, explore.analysis.slice(0, 120));
   check('explore charts have a drawing surface', explore.charts.length >= 2 && explore.charts.every(Boolean));
+  const xf = await page.evaluate(() => {
+    const k = [...document.querySelectorAll('#exploreKpis .lm-kpi')].map(e => Math.round(e.getBoundingClientRect().top));
+    return { ms: exploreMeasures(), ds: exploreDimensions(), kpiRows: new Set(k).size };
+  });
+  check('explore: years and ids are not offered as measures', xf.ms.length > 0 && !xf.ms.some(m => /^(Year|FundID|MonthNum)$/.test(m)), xf.ms.join(', '));
+  check('explore: Year is offered as a dimension instead', xf.ds.includes('Year'), xf.ds.join(', '));
+  check('explore: the four KPIs sit in one row on a wide screen', xf.kpiRows === 1, 'rows=' + xf.kpiRows);
 
   // ── Undo/redo is wired to real state ───────────────────────────────────
   await page.evaluate(() => lmGoto('report'));

@@ -49,8 +49,26 @@ const EXPLORE_PERIODS = [
 const EXPLORE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // ── Field discovery ──────────────────────────────────────────────────────
-const exploreMeasures = () => (typeof fields !== 'undefined' && fields ? fields.numeric || [] : []);
-const exploreDimensions = () => (typeof fields !== 'undefined' && fields ? fields.dimensions || [] : []);
+// Years, months and ids are stored as numbers but nobody averages them, so
+// they are not offered as measures (lmAskFieldCandidates, home.js, the same
+// rule Home and Overview use). Years and months are offered as dimensions
+// instead, where they make sense. A table with no other number keeps the
+// full list, so the screen is never left with nothing to pick.
+const exploreFields = () => (typeof fields !== 'undefined' && fields ? fields : {});
+const exploreTimeish = c => /^(year|month|day|quarter|week|yearmonth|monthnum|period)$/i.test(String(c).replace(/[\s_]/g, ''));
+const exploreMeasures = () => {
+  const all = exploreFields().numeric || [];
+  if (typeof lmAskFieldCandidates !== 'function') return all;
+  const kept = lmAskFieldCandidates(all, []).nums;
+  return kept.length ? kept : all;
+};
+const exploreDimensions = () => {
+  const f = exploreFields();
+  const dims = f.dimensions || [];
+  const moved = exploreMeasures().length < (f.numeric || []).length
+    ? (f.numeric || []).filter(c => exploreTimeish(c) && !dims.includes(c)) : [];
+  return dims.concat(moved);
+};
 const exploreBaseRows = () => (typeof rawData !== 'undefined' && rawData ? rawData : []);
 
 // A date column is one whose values are written in a recognisable date
