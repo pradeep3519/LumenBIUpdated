@@ -421,12 +421,8 @@ function ovRenderAskSuggestions() {
   const host = document.getElementById('ovAskSuggestions');
   if (!host) return;
   const t = (typeof availableTables !== 'undefined' ? availableTables : []).find(x => x.key === ovAskTable);
-  // Years, months and ids are numbers nobody adds up; keep them out of the
-  // measure slot, and ids out of the category slot.
-  const idish = c => /(^|_)(id|key|code)$/i.test(c) || /[a-z](Id|ID|Key|Code)$/.test(c);
-  const timeish = c => /^(year|month|day|quarter|week|yearmonth|monthnum|period)$/i.test(c.replace(/[\s_]/g, ''));
-  const nums = ((t && t.numeric) || []).filter(c => !idish(c) && !timeish(c));
-  const dims = ((t && t.dimensions) || []).filter(d => !idish(d));
+  // Years, months and ids are kept out (lmAskFieldCandidates, home.js).
+  const { nums, dims } = lmAskFieldCandidates(t && t.numeric, t && t.dimensions);
   const m = nums[0], m2 = nums[1], d = dims[0], d2 = dims[1];
   const out = [];
   if (m && d) out.push(`Top 5 ${d} by ${m}`);

@@ -2101,3 +2101,46 @@ body:not(.lm-viewer-mode) #pivotViewWrap:not(.rpt-preview-mode) .rpt-visual:not(
 
 /* Focus mode is a window over the report, so it keeps a frame. */
 .rpt-visual.rpt-focus-frame { border-color: var(--border); box-shadow: var(--shadow-float, 0 12px 32px var(--overlay)); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Home without panels (2026-12-29). Each section was a bordered box with a
+   grey uppercase header strip, and the refresh block nested a second box.
+   Now the page is one surface: sections are headed in sentence case, lists
+   are rows divided by hairlines, the aside is set off by space, and the
+   suggestions are rows rather than a stack of outlined buttons. Scoped to
+   .lm-home: Explore and the other screens that use .lm-card are untouched.
+   ══════════════════════════════════════════════════════════════════════════ */
+.lm-home { background: var(--lm-surface); padding: 22px 28px 36px; }
+.lm-home-grid { gap: 40px; }
+.lm-home .lm-quick { background: none; border: 0; border-radius: 0; padding: 0 0 20px; margin-bottom: 24px;
+  border-bottom: 1px solid var(--border); }
+.lm-home .lm-quick-copy strong { font: 600 20px/1.25 var(--font-display); letter-spacing: -.2px; }
+.lm-home .lm-quick-copy span { font-size: 12.5px; margin-top: 4px; }
+
+.lm-home .lm-card { background: none; border: 0; border-radius: 0; overflow: visible; }
+.lm-home .lm-card[style*="margin-top"] { margin-top: 34px !important; }
+.lm-home .lm-card > header { padding: 0 0 10px; border-bottom: 0; background: none; height: auto; min-height: 0; box-shadow: none; position: static; }
+.lm-home .lm-card > header h2 { font: 600 14px var(--font-sans); text-transform: none; letter-spacing: 0; color: var(--text); }
+
+.lm-home .lm-recent-head { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.lm-home .lm-recent-row { padding: 8px; border-radius: 0; }
+.lm-home .lm-recent-row:last-child { border-bottom: 1px solid var(--border); }
+
+.lm-home .lm-refresh-grid { padding: 0; gap: 28px; }
+.lm-home .lm-refresh-item { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; margin: 0;
+  padding: 9px 8px; background: none; }
+.lm-home .lm-next { background: none; border: 0; border-left: 1px solid var(--border); border-radius: 0;
+  padding: 2px 0 2px 20px; align-items: flex-start; text-align: left; }
+@media (max-width: 900px) { .lm-home .lm-next { border-left: 0; padding-left: 0; } }
+.lm-home .lm-next .clock { margin-top: 6px; }
+.lm-home .lm-empty { text-align: left; padding: 12px 0; }
+
+.lm-home aside { gap: 32px !important; }
+.lm-home .lm-side-list button { border-bottom: 0; border-radius: var(--radius-sm, 2px); padding: 7px 8px; }
+.lm-home .lm-side-list button.active { background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--accent); }
+.lm-home .lm-side-list button.active svg { color: var(--accent); }
+
+.lm-home .lm-ask { padding: 0; }
+.lm-home .lm-ask .sug { border: 0; margin-top: 2px; padding: 7px 8px; border-radius: var(--radius-sm, 2px); }
+.lm-home .lm-ask .sug:first-of-type { margin-top: 8px; }
+.lm-home .lm-ask .sug:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); color: var(--accent); }

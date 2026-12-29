@@ -232,6 +232,18 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
     if (d.ribbon) check(`${d.id}: ribbon has commands`, state.ribbonBtns >= 4, 'buttons=' + state.ribbonBtns);
     check(`${d.id}: breadcrumb names the destination`, state.crumb.trim().length > 0, state.crumb);
     await page.screenshot({ path: path.join(SHOTS, d.id + '.png') });
+    if (d.id === 'home') {
+      // Years, months and ids are not measures: a suggestion like "Top
+      // contributors to Year by FundID" is answerable but meaningless.
+      const sug = await page.$$eval('#homeAskSuggestions .sug', bs => bs.map(b => b.textContent.trim()));
+      const ex = await page.evaluate(() => lmAskFieldCandidates(['Year', 'FundID', 'NAV', 'MonthNum'], ['FundID', 'Strategy']));
+      check('home: Ask data suggestions never use a year or id as the measure',
+        sug.length > 0 && sug.every(s => !/\b(Year|Month|Quarter|YearMonth|FundID)\b/.test(s)), sug);
+      check('home: the shared field filter keeps NAV and Strategy only',
+        JSON.stringify(ex) === '{"nums":["NAV"],"dims":["Strategy"]}', JSON.stringify(ex));
+      check('home: the box shows one of its own suggestions as the example',
+        await page.evaluate(() => /^e\.g\. /.test(document.getElementById('homeAskInput').placeholder)));
+    }
   }
 
   // ── Explore actually computes ──────────────────────────────────────────

@@ -337,6 +337,12 @@ function lmRenderAsk() {
     host.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => lmAskFromHome(sug[Number(b.dataset.ask)])));
   }
   const input = document.getElementById('homeAskInput');
+  // The example is one of this table's own questions, not a canned one
+  // about fields it may not have.
+  if (input) {
+    const first = lmAskSuggestions()[0];
+    input.placeholder = /^Load a table/.test(first) ? 'Ask a question' : 'e.g. ' + first;
+  }
   if (input && !input.dataset.bound) {
     input.dataset.bound = '1';
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && input.value.trim()) lmAskFromHome(input.value.trim()); });
@@ -346,9 +352,21 @@ function lmRenderAsk() {
 // Suggestions are built from the columns this table actually has, so they
 // are always answerable — a canned list would offer questions about fields
 // that do not exist here.
+// Years, months and ids are numbers nobody adds up, so they are kept out of
+// the measure slot, and ids out of the category slot. Shared with Overview's
+// Ask a question (ovRenderAskSuggestions), so both pick the same fields.
+function lmAskFieldCandidates(numeric, dimensions) {
+  const idish = c => /(^|_)(id|key|code)$/i.test(c) || /[a-z](Id|ID|Key|Code)$/.test(c);
+  const timeish = c => /^(year|month|day|quarter|week|yearmonth|monthnum|period)$/i.test(String(c).replace(/[\s_]/g, ''));
+  return {
+    nums: (numeric || []).filter(c => !idish(c) && !timeish(c)),
+    dims: (dimensions || []).filter(d => !idish(d)),
+  };
+}
+
 function lmAskSuggestions() {
-  const nums = (typeof fields !== 'undefined' && fields) ? (fields.numeric || []) : [];
-  const dims = (typeof fields !== 'undefined' && fields) ? (fields.dimensions || []) : [];
+  const f = (typeof fields !== 'undefined' && fields) ? fields : {};
+  const { nums, dims } = lmAskFieldCandidates(f.numeric, f.dimensions);
   const m = nums[0], d = dims[0], d2 = dims[1];
   const out = [];
   if (m && d) out.push(`Top contributors to ${m} by ${d}`);
