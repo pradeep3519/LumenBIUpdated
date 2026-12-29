@@ -185,19 +185,11 @@ function aggregateRequestFor(spec) {
       const nAlias = m.name + RATIO_NUM_SUFFIX;
       const dAlias = m.name + RATIO_DEN_SUFFIX;
       measures.push({ name: m.name, agg: 'sum', alias: nAlias });
-      // COUNT(*), deliberately, not COUNT(col).
-      //
-      // The in-browser engine's average treats a NULL as zero (Number(null)
-      // is 0, so it survives its isNaN filter and lands in the denominator).
-      // SQL's own AVG and COUNT(col) skip NULLs instead. Those two answers
-      // differ on any column with gaps, and the whole point of this feature
-      // is that pushing work to the database must not change the number on
-      // screen. COUNT(*) reproduces the in-browser denominator exactly.
-      //
-      // Worth revisiting: skipping NULLs is the statistically defensible
-      // behaviour, and the in-browser engine arguably has this wrong. The
-      // fix belongs in computeValue, and both engines should move together.
-      measures.push({ name: m.name, agg: 'count', alias: dAlias });
+      // COUNT(col), the non-null count. An average skips blanks in both
+      // engines (computeValue, 2026-12-29), so the denominator counts only
+      // rows that have a value; COUNT(*) was right while the in-browser
+      // engine still treated a NULL as zero, and the two moved together.
+      measures.push({ name: m.name, agg: 'countcol', alias: dAlias });
       rewritten.push({ name: m.name, label: m.name, agg: 'ratio', numerator: nAlias, denominator: dAlias, aggLabel: label });
       return;
     }

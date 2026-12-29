@@ -96,14 +96,23 @@ function comboFilters(rowKeys, rc, colKeys, cc) {
   return out;
 }
 
+// A blank (null, undefined or '') is "no value", not zero (2026-12-29,
+// Pradeep's choice). Number(null) and Number('') are 0, so blanks used to
+// enter every calculation as zeros: they dragged averages down, and made
+// the minimum of positive numbers 0 — where SQL's AVG, MIN and MAX skip
+// NULLs, so the in-browser engine and the pushdown disagreed. Average, min
+// and max now skip blanks, matching SQL (the pushdown divides by COUNT(col),
+// server-aggregate.js). Sum is unchanged (a zero adds nothing) and so is
+// count, which still counts every row that has an entry.
 function computeValue(vals, agg, allVals) {
   const nums = vals.map(Number).filter(n=>!isNaN(n));
   if (!nums.length) return 0;
+  const present = vals.filter(v => v !== null && v !== undefined && v !== '').map(Number).filter(n => !isNaN(n));
   switch(agg) {
     case 'sum':    return nums.reduce((a,b)=>a+b,0);
-    case 'avg':    return nums.reduce((a,b)=>a+b,0)/nums.length;
-    case 'min':    { let m = Infinity;  for (let i = 0; i < nums.length; i++) if (nums[i] < m) m = nums[i]; return m; }
-    case 'max':    { let m = -Infinity; for (let i = 0; i < nums.length; i++) if (nums[i] > m) m = nums[i]; return m; }
+    case 'avg':    return present.length ? present.reduce((a,b)=>a+b,0)/present.length : 0;
+    case 'min':    { if (!present.length) return 0; let m = Infinity;  for (let i = 0; i < present.length; i++) if (present[i] < m) m = present[i]; return m; }
+    case 'max':    { if (!present.length) return 0; let m = -Infinity; for (let i = 0; i < present.length; i++) if (present[i] > m) m = present[i]; return m; }
     case 'count':  return nums.length;
     case 'pct':
     case 'pctcol': {

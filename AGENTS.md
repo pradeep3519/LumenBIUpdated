@@ -291,10 +291,12 @@ where the server would have returned a *different* answer, not a slower one.
   `COUNT`, and the ratio is formed in the browser at whatever level it is
   needed. Averaging pre-averaged groups is unweighted and wrong, and a
   matrix subtotal hits that immediately.
-- The denominator is `COUNT(*)`, not `COUNT(col)`, because the in-browser
-  engine treats NULL as zero in an average. Matching it is the point.
-  (Skipping NULLs is the more defensible behaviour; the fix belongs in
-  `computeValue` and both engines should move together.)
+- The denominator is `COUNT(col)`, the non-null count, because both
+  engines skip blanks in an average (2026-12-29, Pradeep's choice; before
+  that it was `COUNT(*)` to match an in-browser engine that treated NULL as
+  zero). `computeValue` also skips blanks in min and max, as SQL's MIN and
+  MAX do; sum and count are unchanged. If one side ever changes, the other
+  must too: `test-aggregate-equivalence.js` fails on a one-sided change.
 - Filters are only pushed down for character and whole-number columns, where
   SQL Server's own text rendering matches the string the browser filtered
   on. Dates, floats and money fall back rather than silently matching

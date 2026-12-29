@@ -247,12 +247,26 @@ refuses('no value fields', { measures: [] }, 'value fields');
   check('an aggregation with no SQL equivalent throws rather than guessing', threw);
 }
 
+console.log('\nBlanks are not zeros (computeValue, 2026-12-29)');
+{
+  const cv = (vals, agg) => vm.runInContext(`computeValue(${JSON.stringify(vals)}, ${JSON.stringify(agg)}, [])`, sandbox);
+  const vals = [10, null, 20, '', 30];
+  check('an average skips blanks: (10 + 20 + 30) / 3', cv(vals, 'avg') === 20, cv(vals, 'avg'));
+  check('the minimum of positive numbers with a blank is not 0', cv(vals, 'min') === 10, cv(vals, 'min'));
+  check('max skips blanks too', cv([-5, null, -2], 'max') === -2, cv([-5, null, -2], 'max'));
+  check('sum is unchanged', cv(vals, 'sum') === 60, cv(vals, 'sum'));
+  check('count is unchanged (every row with an entry, as before)', cv(vals, 'count') === 5, cv(vals, 'count'));
+  check('a real zero still counts in an average', cv([0, 10, null], 'avg') === 5, cv([0, 10, null], 'avg'));
+}
+
 console.log('\nRequest shaping');
 {
   const req = sandbox.aggregateRequestFor({ measures: [{ name: 'nav', agg: 'avg' }] });
   check('avg becomes SUM + COUNT, never AVG',
     req.measures.length === 2 && req.measures.every(m => m.agg !== 'avg'),
     JSON.stringify(req.measures));
+  check('...and the COUNT is the non-null count, COUNT(col), to match computeValue',
+    req.measures.some(m => m.agg === 'countcol') && !req.measures.some(m => m.agg === 'count'), JSON.stringify(req.measures));
   check('the rewritten field is a ratio labelled Avg',
     req.rewritten[0].agg === 'ratio' && req.rewritten[0].aggLabel === 'Avg');
   // Built inside the context: a Set from this realm would fail the
