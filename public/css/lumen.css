@@ -2502,3 +2502,13 @@ html[data-theme="dark"] #dashViewWrap .dash-tile { box-shadow: 0 1px 3px oklch(0
 .rpt-map-ramp { width: 96px; height: 8px; border-radius: 2px;
   background: linear-gradient(90deg, color-mix(in oklab, var(--chart-1) 25%, var(--lm-surface, var(--surface))), var(--chart-1)); }
 .rpt-map-unmatched { color: var(--warning); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Transform step settings: column checklists and "not found" marks
+   (renderTransformProperties, 2026-12-29). */
+#calcViewWrap .tf-col-checks { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; margin: 0 -4px; }
+#calcViewWrap .tf-col-check { display: flex; align-items: center; gap: 8px; padding: 4px; font-size: 12px; border-radius: var(--radius-sm, 2px); cursor: pointer; }
+#calcViewWrap .tf-col-check:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); }
+#calcViewWrap .tf-col-check input { accent-color: var(--primary, var(--accent)); }
+#calcViewWrap .tf-missing { color: var(--danger, var(--destructive)); }
+#calcViewWrap select.tf-missing { border-color: var(--danger, var(--destructive)) !important; }
+#calcViewWrap .tf-missing-note { color: var(--danger, var(--destructive)); }

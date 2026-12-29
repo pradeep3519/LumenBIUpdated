@@ -620,7 +620,7 @@ function renderTransformProperties() {
     host.innerHTML = `<div class="rpt-props-label">Query</div>
       <input class="field-search" id="tfQueryName" value="${escAttr(q.name)}" style="width:100%;margin-bottom:12px;"/>
       <div class="rpt-props-section"><div class="rpt-props-label">Source table</div>
-        <div class="model-hint" style="margin:0;font-family:var(--font-mono);">${escHtml(q.sourceTable)}</div></div>
+        <div class="model-hint" style="margin:0;">${escHtml(typeof mdlName === 'function' ? mdlName(q.sourceTable) : q.sourceTable)}</div></div>
       <div class="rpt-props-section"><div class="rpt-props-label">Source rows</div>
         <div class="model-hint" style="margin:0;">${src ? src.rows.length.toLocaleString() : '\u2014'}</div></div>
       <div class="rpt-props-section"><div class="rpt-props-label">Steps</div>
@@ -637,9 +637,51 @@ function renderTransformProperties() {
     <div style="font-size:13px;font-weight:600;margin-bottom:10px;">${escHtml(def.label)}</div>`;
   if (step.error) html += `<div class="join-warn" style="border-color:var(--danger);margin-bottom:10px;">${escHtml(step.error)}</div>`;
   html += '<div class="rpt-props-label">Configuration</div>';
+  // The columns this step can see are what the steps before it produce, so
+  // a setting that names a column is a list of those, not a text box where
+  // a typo makes the step fail. A name that is no longer there (an earlier
+  // step renamed or removed it) stays selected and is marked, so the
+  // problem is visible rather than quietly replaced.
+  const beforeRows = runTransformPipeline(q, transformSelectedStepIndex - 1).rows;
+  const visibleCols = beforeRows.length ? Object.keys(beforeRows[0]) : [];
+  const otherTableCols = key => {
+    const src = key && transformSourceCache[key];
+    return src && src.rows && src.rows.length ? Object.keys(src.rows[0]) : [];
+  };
+  const TF_ONE_COL = { col: () => visibleCols, valueCol: () => visibleCols, leftCol: () => visibleCols,
+    rightCol: () => otherTableCols(step.config.tableKey) };
+  const TF_MANY_COLS = { cols: true, groupCols: true };
+  const colOptions = (list, cur) => {
+    const opts = list.map(c => `<option value="${escAttr(c)}"${c === cur ? ' selected' : ''}>${escHtml(c)}</option>`);
+    if (cur && !list.includes(cur)) opts.unshift(`<option value="${escAttr(cur)}" selected>${escHtml(cur)} (not found)</option>`);
+    return opts.join('');
+  };
   Object.entries(step.config).forEach(([k, v]) => {
     const id = `tfStepConfig_${k}`;
     const label = k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+    if (TF_ONE_COL[k] && !Array.isArray(v) && TF_ONE_COL[k]().length) {
+      const list = TF_ONE_COL[k]();
+      const missing = v && !list.includes(v);
+      html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">${escHtml(label)}</label>
+        <select class="field-search tf-config-input${missing ? ' tf-missing' : ''}" id="${escAttr(id)}" data-key="${escAttr(k)}" style="width:100%;">${colOptions(list, v)}</select>
+        ${missing ? `<div class="model-hint tf-missing-note" style="margin:4px 0 0;">“${escHtml(v)}” is not a column at this step. Pick one that is.</div>` : ''}</div>`;
+      return;
+    }
+    if (k === 'tableKey' && typeof availableTables !== 'undefined' && availableTables.length) {
+      const opts = availableTables.map(t => `<option value="${escAttr(t.key)}"${t.key === v ? ' selected' : ''}>${escHtml(typeof mdlName === 'function' ? mdlName(t.key) : t.label)}</option>`).join('');
+      html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">Table</label>
+        <select class="field-search tf-config-input" id="${escAttr(id)}" data-key="${escAttr(k)}" style="width:100%;">${opts}</select></div>`;
+      return;
+    }
+    if (TF_MANY_COLS[k] && Array.isArray(v) && !v.some(x => x && typeof x === 'object') && visibleCols.length) {
+      const all = [...visibleCols, ...v.filter(c => !visibleCols.includes(c))];
+      html += `<div class="rpt-props-section"><div class="rpt-props-label">${escHtml(label)}</div>
+        <div class="tf-col-checks" data-key="${escAttr(k)}" role="group" aria-label="${escAttr(label)}">${all.map(c => {
+          const gone = !visibleCols.includes(c);
+          return `<label class="tf-col-check${gone ? ' tf-missing' : ''}"><input type="checkbox" value="${escAttr(c)}"${v.includes(c) ? ' checked' : ''}/><span>${escHtml(c)}${gone ? ' (not found)' : ''}</span></label>`;
+        }).join('')}</div></div>`;
+      return;
+    }
     if (Array.isArray(v)) {
       const structured = v.some(item => item && typeof item === 'object');
       html += `<div class="rpt-props-section"><label class="rpt-props-label" for="${escAttr(id)}">${escHtml(label)}</label>
@@ -658,6 +700,18 @@ function renderTransformProperties() {
   });
   html += `<div style="font-size:11px;color:var(--muted);margin-top:10px;">Changes apply when you leave a field and replay this step and all following steps from the source.</div>`;
   host.innerHTML = html;
+  // Ticked columns keep their earlier order; newly ticked ones follow, in
+  // the order the table has them.
+  host.querySelectorAll('.tf-col-checks').forEach(box => {
+    box.addEventListener('change', () => {
+      const key = box.dataset.key;
+      const ticked = [...box.querySelectorAll('input:checked')].map(i => i.value);
+      const prev = step.config[key] || [];
+      step.config[key] = [...prev.filter(c => ticked.includes(c)), ...ticked.filter(c => !prev.includes(c))];
+      step.error = null;
+      refreshTransform();
+    });
+  });
   host.querySelectorAll('.tf-config-input').forEach(input => {
     input.addEventListener('change', () => {
       const key = input.dataset.key;
