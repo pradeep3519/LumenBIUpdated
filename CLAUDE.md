@@ -89,11 +89,22 @@ gets implemented. It applies to every phase after Phase 0.
   ones against a `npm run start:sample` server.
 - **devDependencies exist only to run the checks.** `jsdom` and `playwright`
   drive the UI and browser tests. The five browser libraries (`chart.js`,
-  `xlsx`, `jspdf`, `jspdf-autotable`, `html2canvas`) are the same ones
-  `index.html` pulls from a CDN, kept locally so the browser checks run on a
-  machine with no internet access: `scripts/e2e-*.js` intercept the CDN URLs
-  and serve `node_modules` copies when present, and fall through to the real
-  CDN when not. None of this ships to the browser at runtime.
+  `xlsx`, `jspdf`, `jspdf-autotable`, `html2canvas`) are self-hosted in
+  `public/vendor/` (index.html loads them from there, no CDN); the
+  devDependency versions must match those files, because some e2e scripts
+  serve the `node_modules` copies. To upgrade one, change both together and
+  run `npm run e2e:exports`, which produces every export and checks the
+  files. **jsPDF 4.2.1 and jspdf-autotable 5.0.9 since 2026-12-29** (from
+  2.5.1 / 3.8.2, which had known security issues); autotable still attaches
+  `doc.autoTable` by itself when loaded after jsPDF. **SheetJS stays at
+  0.18.5**: the fixed release (0.20.3) is published only on cdn.sheetjs.com,
+  not npm, and that host was not reachable from the environment doing the
+  upgrade. Its two issues are triggered by reading a crafted file; the app
+  only writes files with SheetJS (uploads are read on the server by
+  ExcelJS), so the exposure is low. To upgrade on a machine that can reach
+  it: `npm i -D --save-exact https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`,
+  copy `node_modules/xlsx/dist/xlsx.full.min.js` over
+  `public/vendor/xlsx.full.min.js`, run `npm run e2e:exports`.
 - **`scripts/test-governance-ui.js` reads the page's script list from
   `index.html` itself** (it used to keep its own copy, which went 22 files
   stale).

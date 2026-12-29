@@ -54,6 +54,10 @@ async function bootAs(cookie) {
       // the app to avoid it.
       if (!w.CSS) w.CSS = {};
       if (!w.CSS.escape) w.CSS.escape = str => String(str).replace(/[^a-zA-Z0-9_-]/g, c => '\\\\' + c);
+      // jsPDF 4 (public/vendor, 2026-12-29) uses TextEncoder at load. Every
+      // browser has it; jsdom's window does not. Same kind of gap as above.
+      if (!w.TextEncoder) w.TextEncoder = require('util').TextEncoder;
+      if (!w.TextDecoder) w.TextDecoder = require('util').TextDecoder;
       w.addEventListener('error', e => errors.push((e.error && e.error.stack) || e.message));
     },
   });
