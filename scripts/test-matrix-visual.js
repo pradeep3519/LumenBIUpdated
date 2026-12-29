@@ -191,6 +191,72 @@ console.log('\nColumn hierarchy');
     `expected ${rowTotal}`);
 }
 
+// 4b. Column subtotals: a total column after each outer column member
+console.log('\nColumn subtotals');
+{
+  const cellsOf = (html, label) => {
+    const chunk = html.split('<tr class="').find(c => c.includes(`>${label}<`));
+    return chunk ? [...chunk.matchAll(/<td class="num-cell[^"]*">([^<]*)<\/td>/g)].map(m => m[1]) : null;
+  };
+  const off = makeHolder();
+  sandbox.renderMatrixVisual(off, makeVisual({ rows: ['region'], cols: ['year', 'strategy'] }), rows);
+  check('off for a matrix saved without the option (layout unchanged)', !off.innerHTML.includes('mtx-sub-col'));
+  check('the switch is offered with two column fields', off.innerHTML.includes('data-mtx-opt="colSubtotals"'));
+
+  const v = makeVisual({ rows: ['region'], cols: ['year', 'strategy'], matrix: { colSubtotals: true } });
+  const holder = makeHolder();
+  sandbox.renderMatrixVisual(holder, v, rows);
+  const html = holder.innerHTML;
+  YEARS.forEach(y => check(`"${y} Total" header present`, html.includes(`>${y} Total</th>`)));
+  check('subtotal header spans down to the value row', /rowspan="1"[^>]*>2023 Total|2023 Total/.test(html));
+
+  // Expected cell order for APAC: for each year, each strategy then the
+  // year's subtotal; then the overall Total.
+  const strat = [...STRATEGIES].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const f = x => sandbox.vizFormatNumber(x);
+  const want = [];
+  YEARS.forEach(y => {
+    strat.forEach(st => want.push(f(sumOf(r => r.region === 'APAC' && r.year === y && r.strategy === st, 'nav'))));
+    want.push(f(sumOf(r => r.region === 'APAC' && r.year === y, 'nav')));
+  });
+  want.push(f(sumOf(r => r.region === 'APAC', 'nav')));
+  const got = cellsOf(html, 'APAC');
+  check('APAC cells: leaves, a subtotal after each year, then Total', JSON.stringify(got) === JSON.stringify(want),
+    { got, want });
+
+  const grandWant = [];
+  YEARS.forEach(y => {
+    strat.forEach(st => grandWant.push(f(sumOf(r => r.year === y && r.strategy === st, 'nav'))));
+    grandWant.push(f(sumOf(r => r.year === y, 'nav')));
+  });
+  grandWant.push(f(sumOf(() => true, 'nav')));
+  check('Grand Total row carries the same subtotals', JSON.stringify(cellsOf(html, 'Grand Total')) === JSON.stringify(grandWant));
+
+  // A year header spans its strategies only; its subtotal has its own header.
+  check('year header spans its leaves, not its subtotal', html.includes(`colspan="${strat.length}">2023</th>`));
+
+  // Two value fields: every slot, subtotal included, carries both.
+  const two = makeHolder();
+  sandbox.renderMatrixVisual(two, makeVisual({ rows: ['region'], cols: ['year', 'strategy'], matrix: { colSubtotals: true },
+    values: [{ name: 'nav', agg: 'sum' }, { name: 'fee', agg: 'sum' }] }), rows);
+  const twoCells = cellsOf(two.innerHTML, 'APAC');
+  check('two value fields: two cells per slot', twoCells && twoCells.length === 2 * (YEARS.length * (strat.length + 1) + 1), twoCells && twoCells.length);
+
+  // With one column field there is nothing to subtotal.
+  const one = makeHolder();
+  sandbox.renderMatrixVisual(one, makeVisual({ cols: ['year'], matrix: { colSubtotals: true } }), rows);
+  check('one column field: no subtotal columns, no switch', !one.innerHTML.includes('mtx-sub-col') && !one.innerHTML.includes('data-mtx-opt="colSubtotals"'));
+
+  // % of column in a subtotal is a share of that year's own total.
+  const pct = makeHolder();
+  sandbox.renderMatrixVisual(pct, makeVisual({ rows: ['region'], cols: ['year', 'strategy'], matrix: { colSubtotals: true },
+    values: [{ name: 'nav', agg: 'pctcol' }] }), rows);
+  const pc = cellsOf(pct.innerHTML, 'APAC');
+  const wantPct = sumOf(r => r.region === 'APAC' && r.year === 2023, 'nav') / sumOf(r => r.year === 2023, 'nav') * 100;
+  const gotPct = pc && parseFloat(pc[strat.length]);
+  check('% of column in a subtotal is a share of that member', Math.abs(gotPct - wantPct) < 0.06, `got ${gotPct}, want ${wantPct.toFixed(2)}`);
+}
+
 // 5. Row subtotals toggle blanks the parent row while expanded
 console.log('\nRow subtotals toggle');
 {

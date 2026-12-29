@@ -17,16 +17,18 @@
 //   - Stepped layout (one indented header column, the default) or tabular
 //     layout (one column per row field).
 //
-// Known limit, stated rather than faked: subtotal *columns* for outer
-// column levels are not generated — only the overall Total group is. With
-// two column fields you get leaf columns plus one grand Total, not a
-// subtotal per outer member.
+//   - Column subtotals (2026-12-29): with two or more column fields, a
+//     "<member> Total" column group after each outer member's children,
+//     at every outer level, as Power BI's "Column subtotals" switch does.
 
 const MATRIX_DEFAULTS = {
   stepped: true,        // indented single row-header column vs one column per field
   rowSubtotals: true,   // show a parent's aggregate while it is expanded
   colTotal: true,       // trailing "Total" column group
   grandTotal: true,     // bottom Grand Total row
+  // Off for a matrix saved before this existed, so its layout does not
+  // change on its own. New matrices are created with it on (report-canvas.js).
+  colSubtotals: false,  // a total column group after each outer column member
 };
 
 // Fills in missing options IN PLACE. It must not build a fresh object:
@@ -146,9 +148,12 @@ function matrixSetAllExpanded(v, root, open) {
 
 // Group a node's rows by column-leaf key once, so a row of N columns costs
 // one pass over that node's rows rather than N filters over the whole table.
+// Called with a prefix of the column fields for subtotal columns; each
+// prefix length is grouped and cached separately.
 function matrixRowsByColKey(node, colKeys) {
   if (!colKeys.length) return null;
-  if (node._matrixByCol) return node._matrixByCol;
+  if (!node._matrixByCol) node._matrixByCol = {};
+  if (node._matrixByCol[colKeys.length]) return node._matrixByCol[colKeys.length];
   const map = new Map();
   for (let i = 0; i < node.rows.length; i++) {
     const row = node.rows[i];
@@ -158,8 +163,31 @@ function matrixRowsByColKey(node, colKeys) {
     if (!bucket) map.set(k, bucket = []);
     bucket.push(row);
   }
-  node._matrixByCol = map;
+  node._matrixByCol[colKeys.length] = map;
   return map;
+}
+
+// The columns in on-screen order: every leaf, and, when column subtotals
+// are on, a subtotal slot after the children of each outer member.
+function matrixColSlots(colRoot, withSubtotals) {
+  const out = [];
+  (function walk(node) {
+    node.children.forEach(child => {
+      if (!child.children.length) { out.push({ node: child, subtotal: false }); return; }
+      walk(child);
+      if (withSubtotals) out.push({ node: child, subtotal: true });
+    });
+  })(colRoot);
+  return out;
+}
+
+// How many slots a column member's header spans: its leaves, plus the
+// subtotal slots of the outer members inside it (not its own, which has a
+// header of its own beside it).
+function matrixSlotSpan(node, withSubtotals) {
+  if (!node.children.length) return 1;
+  return node.children.reduce((a, c) => a + matrixSlotSpan(c, withSubtotals)
+    + (withSubtotals && c.children.length ? 1 : 0), 0);
 }
 
 // The key a column leaf uses to find its bucket in matrixRowsByColKey —
@@ -201,7 +229,8 @@ function renderMatrixVisual(holder, v, data) {
 
   const rowRoot = buildMatrixTree(data, rowKeys);
   const colRoot = colKeys.length ? buildMatrixTree(data, colKeys) : null;
-  const colLeaves = colRoot ? matrixLeaves(colRoot) : [];
+  const colSubs = !!(opts.colSubtotals && colKeys.length > 1);
+  const colSlots = colRoot ? matrixColSlots(colRoot, colSubs) : [];
   const expanded = matrixExpandedMap(v);
   const visible = matrixVisibleRows(rowRoot, expanded);
 
@@ -209,11 +238,13 @@ function renderMatrixVisual(holder, v, data) {
   // once against the same filtered data the cells use.
   const grandVals = {};
   valFields.forEach(vf => { grandVals[vf.name] = data.map(r => r[vf.name]); });
+  // Keyed by column node, leaf or outer member: a subtotal column's
+  // "% of column" is a share of that member's own total.
   const colAllVals = new Map();
-  colLeaves.forEach(leaf => {
+  colSlots.forEach(({ node: col }) => {
     const per = {};
-    valFields.forEach(vf => { per[vf.name] = leaf.rows.map(r => r[vf.name]); });
-    colAllVals.set(leaf.key, per);
+    valFields.forEach(vf => { per[vf.name] = col.rows.map(r => r[vf.name]); });
+    colAllVals.set(col.key, per);
   });
 
   const savedViz = vizConfig;
@@ -233,6 +264,7 @@ function renderMatrixVisual(holder, v, data) {
       + `<span class="mtx-sep"></span>`
       + `<label class="mtx-toggle"><input type="checkbox" data-mtx-opt="stepped" ${opts.stepped ? 'checked' : ''}/> Stepped</label>`
       + `<label class="mtx-toggle"><input type="checkbox" data-mtx-opt="rowSubtotals" ${opts.rowSubtotals ? 'checked' : ''}/> Row subtotals</label>`
+      + (colKeys.length > 1 ? `<label class="mtx-toggle"><input type="checkbox" data-mtx-opt="colSubtotals" ${opts.colSubtotals ? 'checked' : ''}/> Column subtotals</label>` : '')
       + (colKeys.length ? `<label class="mtx-toggle"><input type="checkbox" data-mtx-opt="colTotal" ${opts.colTotal ? 'checked' : ''}/> Total column</label>` : '')
       + `<label class="mtx-toggle"><input type="checkbox" data-mtx-opt="grandTotal" ${opts.grandTotal ? 'checked' : ''}/> Grand total</label>`
       + '</div><div class="pivot-scroll mtx-scroll"><table class="mtx-table"><thead>';
@@ -245,9 +277,22 @@ function renderMatrixVisual(holder, v, data) {
           html += `<th class="row-header mtx-corner" colspan="${headerCols}" rowspan="${colKeys.length + 1}">`
             + escHtml(rowKeys.join(' / ')) + '</th>';
         }
-        matrixNodesAtDepth(colRoot, d).forEach(node => {
-          html += `<th class="mtx-colhdr" colspan="${matrixLeafCount(node) * spanPerLeaf}">${escHtml(node.label)}</th>`;
-        });
+        // Members at this level, left to right. An outer member's subtotal
+        // header sits beside it in the same row and spans down to the
+        // value-field row, as in Power BI, so the columns under every
+        // header line up with the slots in matrixColSlots.
+        (function emit(node) {
+          node.children.forEach(child => {
+            if (child.depth === d) {
+              html += `<th class="mtx-colhdr" colspan="${matrixSlotSpan(child, colSubs) * spanPerLeaf}">${escHtml(child.label)}</th>`;
+              if (colSubs && child.children.length) {
+                html += `<th class="mtx-colhdr mtx-sub-col" colspan="${spanPerLeaf}" rowspan="${colKeys.length - d}">${escHtml(child.label)} Total</th>`;
+              }
+              return;
+            }
+            emit(child);
+          });
+        })(colRoot);
         if (d === 0 && opts.colTotal) {
           html += `<th class="mtx-colhdr mtx-total-col" colspan="${spanPerLeaf}" rowspan="${colKeys.length}">Total</th>`;
         }
@@ -255,8 +300,8 @@ function renderMatrixVisual(holder, v, data) {
       }
       // Value-field row underneath the member levels.
       html += '<tr>';
-      colLeaves.forEach(() => {
-        valFields.forEach(vf => { html += `<th class="mtx-valhdr">${escHtml(matrixValueLabel(vf))}</th>`; });
+      colSlots.forEach(slot => {
+        valFields.forEach(vf => { html += `<th class="mtx-valhdr${slot.subtotal ? ' mtx-sub-col' : ''}">${escHtml(matrixValueLabel(vf))}</th>`; });
       });
       if (opts.colTotal) {
         valFields.forEach(vf => { html += `<th class="mtx-valhdr mtx-total-col">${escHtml(matrixValueLabel(vf))}</th>`; });
@@ -297,15 +342,19 @@ function renderMatrixVisual(holder, v, data) {
     const cellsFor = (node, blank) => {
       let out = '';
       if (colKeys.length) {
-        const byCol = matrixRowsByColKey(node, colKeys);
-        colLeaves.forEach(leaf => {
-          const subset = byCol.get(matrixColLookupKey(leaf)) || EMPTY_ROWS;
+        // A subtotal slot looks up the rows matching its member's path, a
+        // prefix of the column fields; its filter context is that shorter
+        // path, the same way a row subtotal's is.
+        colSlots.forEach(({ node: col, subtotal }) => {
+          const byCol = matrixRowsByColKey(node, colKeys.slice(0, col.depth + 1));
+          const subset = byCol.get(matrixColLookupKey(col)) || EMPTY_ROWS;
+          const cls = 'num-cell' + (subtotal ? ' mtx-sub-col' : '');
           valFields.forEach(vf => {
-            if (blank) { out += '<td class="num-cell mtx-blank"></td>'; return; }
+            if (blank) { out += `<td class="${cls} mtx-blank"></td>`; return; }
             const denom = vf.agg === 'pctcol'
-              ? (colAllVals.get(leaf.key) || {})[vf.name] || EMPTY_ROWS
+              ? (colAllVals.get(col.key) || {})[vf.name] || EMPTY_ROWS
               : grandVals[vf.name];
-            out += `<td class="num-cell">${subset.length ? escHtml(num(cellValueFor(vf, subset, denom, cellFiltersFor(node, leaf), fieldTables))) : '—'}</td>`;
+            out += `<td class="${cls}">${subset.length ? escHtml(num(cellValueFor(vf, subset, denom, cellFiltersFor(node, col), fieldTables))) : '—'}</td>`;
           });
         });
         if (opts.colTotal) {

@@ -311,6 +311,9 @@ function newVisualSpec(type, x, y) {
     analytics: { average: false, trend: false, target: null, referenceLine: null },
     interactions: { crossFilter: true, drillDown: true },
     slicerConfig: { field: null, mode: 'list' }, // only meaningful when type === 'slicer'
+    // Column subtotals are on for new matrices, as in Power BI. Matrices
+    // saved before they existed have no key and keep their layout (off).
+    matrix: { colSubtotals: true },
   };
 }
 

@@ -175,6 +175,95 @@ const check = (label, cond, detail) => {
   }, sel) });
   console.log('        screenshot: docs/matrix-visual.png');
 
+  // ── Column subtotals (2026-12-29) ──
+  // A second column field gives each outer member a subtotal column; a new
+  // matrix has them on, and the toolbar switch takes them off.
+  const sub = await page.evaluate(async (id) => {
+    const v = findVisual(id);
+    const cols = Object.keys(rawData[0] || {});
+    const used = new Set([...v.rows, ...v.cols, ...v.values.map(x => x.name)]);
+    const second = cols.filter(c => !used.has(c) && typeof rawData[0][c] === 'string')
+      .map(c => ({ c, n: new Set(rawData.map(r => r[c])).size }))
+      .filter(x => x.n > 1 && x.n <= 8).sort((a, b) => a.n - b.n)[0];
+    if (!second) return { skipped: true };
+    v.cols = [v.cols[0], second.c];
+    v.values = v.values.slice(0, 1);
+    renderOneVisual(v);
+    await new Promise(r => setTimeout(r, 200));
+    const body = document.getElementById('rptVisualBody-' + id);
+    const outer = new Set(rawData.map(r => r[v.cols[0]] == null || r[v.cols[0]] === '' ? '(blank)' : String(r[v.cols[0]])));
+    const heads = [...body.querySelectorAll('th.mtx-colhdr.mtx-sub-col')].map(t => t.textContent);
+    // Lay the header out as a grid (rowspan and colspan honoured) and say,
+    // for every column, what kind of header sits over it at the top and in
+    // the member rows. A subtotal or Total header must sit exactly over the
+    // body cells of that kind, or the labels have drifted.
+    const align = () => {
+      const tbl = body.querySelector('table.mtx-table');
+      const grid = [];
+      [...tbl.tHead.rows].forEach((tr, r) => {
+        grid[r] = grid[r] || [];
+        let c = 0;
+        [...tr.cells].forEach(cell => {
+          while (grid[r][c]) c++;
+          for (let i = 0; i < cell.rowSpan; i++) for (let j = 0; j < cell.colSpan; j++) {
+            grid[r + i] = grid[r + i] || [];
+            grid[r + i][c + j] = cell;
+          }
+          c += cell.colSpan;
+        });
+      });
+      const firstRow = tbl.tBodies[0].rows[0];
+      const cells = [...firstRow.cells];
+      const kind = el => el.classList.contains('mtx-sub-col') ? 'sub' : el.classList.contains('mtx-total-col') ? 'total' : 'leaf';
+      const bad = [];
+      cells.forEach((td, c) => {
+        if (!td.classList.contains('num-cell')) return;
+        const memberRows = grid.slice(0, grid.length - 1);   // last header row is the value labels
+        const kinds = new Set(memberRows.map(row => row[c] && !row[c].classList.contains('mtx-corner') ? kind(row[c]) : null).filter(Boolean));
+        const want = kind(td);
+        // A leaf column sits under member headers only; a subtotal or Total
+        // column under exactly its own header (possibly with outer members above).
+        if (want === 'leaf' && (kinds.has('sub') || kinds.has('total'))) bad.push([c, want, [...kinds]]);
+        if (want !== 'leaf' && !kinds.has(want)) bad.push([c, want, [...kinds]]);
+      });
+      const widths = grid.map(row => row.length);
+      return { bad, widths, cells: cells.length };
+    };
+    const a2 = align();
+    // Three column fields: subtotals at two outer levels.
+    const third = cols.filter(c => !used.has(c) && c !== second.c && typeof rawData[0][c] === 'string')
+      .map(c => ({ c, n: new Set(rawData.map(r => r[c])).size })).filter(x => x.n > 1 && x.n <= 4).sort((a, b) => a.n - b.n)[0];
+    let a3 = null;
+    if (third) {
+      v.cols = [v.cols[0], second.c, third.c];
+      renderOneVisual(v);
+      await new Promise(r => setTimeout(r, 200));
+      a3 = align();
+      v.cols = v.cols.slice(0, 2);
+      renderOneVisual(v);
+      await new Promise(r => setTimeout(r, 200));
+    }
+    return { on: v.matrix.colSubtotals, heads, outer: outer.size, cols: v.cols, a2, a3, third: third && third.c };
+  }, built.id);
+  if (sub.skipped) console.log('        (no second column field on this table; column subtotals not exercised)');
+  else {
+    check('a new matrix has column subtotals on', sub.on === true, sub);
+    check('one "<member> Total" header per outer column member', sub.heads.length === sub.outer && sub.heads.every(h => / Total$/.test(h)), sub);
+    check('every header sits over its own columns (two column fields)', sub.a2.bad.length === 0 && new Set(sub.a2.widths).size === 1 && sub.a2.widths[0] === sub.a2.cells, sub.a2);
+    if (sub.a3) check('...and with three (subtotals at two levels)', sub.a3.bad.length === 0 && new Set(sub.a3.widths).size === 1 && sub.a3.widths[0] === sub.a3.cells, sub.a3);
+    else console.log('        (no third column field on this table; two-level subtotals not exercised)');
+    await page.click(sel + ' [data-mtx-opt="colSubtotals"]');
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(s => document.querySelectorAll(s + ' .mtx-sub-col').length, sel);
+    check('the Column subtotals switch removes them', after === 0, after);
+    await page.click(sel + ' [data-mtx-opt="colSubtotals"]');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: '/tmp/matrix-colsubs.png', clip: await page.evaluate(s => {
+      const r = (document.querySelector(s).closest('.rpt-visual') || document.querySelector(s)).getBoundingClientRect();
+      return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(1400, r.width + 16), height: Math.min(860, r.height + 16) };
+    }, sel) });
+  }
+
   // This offline verification container has no SQL Server, so the app's
   // boot fetch for the default SQL table legitimately 500s. Those are
   // filtered out by name rather than by ignoring errors wholesale — any
