@@ -2192,3 +2192,37 @@ body:not(.lm-viewer-mode) #pivotViewWrap:not(.rpt-preview-mode) .rpt-visual:not(
 .lm-explore .lm-ask-panel .visual { border: 0; border-radius: 0; padding: 0; border-top: 1px solid var(--border); padding-top: 8px; }
 .lm-explore .lm-showcalc { background: none; border: 0; padding: 6px 0; color: var(--accent); }
 .lm-explore .lm-showcalc:hover { text-decoration: underline; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Data without boxes (2026-12-29). The table list was a stack of grey
+   filled boxes, the preview grid sat in a grey well inside its own border
+   with a rule round every cell, and the search fields were grey slabs. Now
+   the list is rows with a tint for the open table, the grid sits on the
+   page with horizontal rules only, and the searches are outlined, as in the
+   Report panes. Scoped to #dataViewWrap; Model shares these classes and is
+   untouched.
+   ══════════════════════════════════════════════════════════════════════════ */
+#dataViewWrap .model-main { background: var(--lm-surface); }
+#dataViewWrap #dataGridWrap { padding: 12px 20px 20px !important; }
+#dataViewWrap #dataGridWrap > div:has(> table) { border: 0 !important; border-radius: 0 !important; }
+
+#dataViewWrap .data-grid-table th, #dataViewWrap .data-grid-table td { border-left: 0 !important; border-right: 0 !important; }
+#dataViewWrap .data-grid-table thead th { background: var(--lm-surface); border-bottom: 1px solid var(--border-strong, var(--border)); padding: 8px 12px; }
+#dataViewWrap .data-grid-table th.dg-sortable:hover { background: color-mix(in oklch, var(--surface2) 55%, var(--lm-surface)); }
+#dataViewWrap .data-grid-table tbody td { padding: 6px 12px; }
+#dataViewWrap .dg-col-type { color: var(--muted); }
+
+#dataViewWrap .mdl-tbl-item { background: none; border: 0; border-radius: var(--radius-sm, 2px); padding: 6px 8px; }
+#dataViewWrap .mdl-tbl-item:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); border-color: transparent; }
+#dataViewWrap .mdl-tbl-item.selected { background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--accent); }
+#dataViewWrap .mdl-tbl-item .mdl-tbl-name { font-weight: 500; }
+
+#dataViewWrap .field-search {
+  background-color: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
+  padding: 6px 9px 6px 30px; font-size: 12.5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
+  transition: border-color .12s, box-shadow .12s;
+}
+#dataViewWrap .field-search:hover { border-color: color-mix(in oklch, var(--border) 55%, var(--muted)); }
+#dataViewWrap .field-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }

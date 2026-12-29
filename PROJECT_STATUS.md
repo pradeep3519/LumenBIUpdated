@@ -35,6 +35,7 @@ from "Next action".
 
 ## Completed on this branch
 
+- Data without boxes: the table list is rows with a tint for the open table instead of grey filled boxes, the preview grid sits on the page with horizontal rules only (no grey well, no second border, no rule round every cell), and the searches are outlined with a search icon. Scoped to #dataViewWrap, so Model is unchanged (2026-12-29).
 - Explore without panels: one surface in three columns divided by hairlines, the KPIs as one ruled strip (the fourth used to wrap onto its own row), sentence-case headings, suggestions as rows. Years, months and ids are no longer offered as measures (Year was listed under Measure to be averaged); years and months move to Dimension. Same rule as Home and Overview, `lmAskFieldCandidates` (2026-12-29).
 - Home without panels: one open page, sentence-case section headings, list rows instead of bordered boxes, the refresh schedule no longer a box inside a box, Ask data suggestions as rows. The suggestions no longer use a year or an id as the measure ("Top contributors to Year by FundID"): Home and Overview now share `lmAskFieldCandidates` (home.js), and the input's example is one of the table's own questions. Filter value lists in Report lost their second border (2026-12-29).
 - Report visuals without a frame: no border or shadow by default, a faint outline on hover while editing, accent outline when selected; Format > General > Effects turns on background, border and shadow per visual; the edit grid is dots instead of lines (2026-12-29).
