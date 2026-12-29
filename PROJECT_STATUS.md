@@ -35,6 +35,7 @@ from "Next action".
 
 ## Completed on this branch
 
+- Every Report gallery type checked in the browser (30 of 31 draw; Map says it needs boundary data). Funnel labels moved to their own columns with signed change figures (it printed a down arrow for increases); Gauge is a 180° arc whose needle no longer crosses the number, and a single value is measured against twice itself as in Power BI instead of always reading 100% (2026-12-29). Test: `e2e-visual-types.js`. Note: `e2e:uploads` failed once in a full run and passed alone, so it may be order-sensitive.
 - Report Format tab in Power BI layout: Visual / General, search, collapsible cards with header switches, every section the chart supports (it showed four before), size and position. Type gallery on Build only (2026-12-23). Test: `e2e-report-format.js`.
 - Report page is a white 16:9 sheet (1280 x 720) centred on grey, with View > Page size (16:9, 4:3, Letter, long page, custom). Visuals stay on the page; older reports keep their layout (2026-12-22). Test: `e2e-report-page.js`.
 - Report canvas fits its width when side panels open or close (Auto zoom, 2026-12-22).

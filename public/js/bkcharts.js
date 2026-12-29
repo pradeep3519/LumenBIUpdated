@@ -1542,7 +1542,8 @@ function bkRenderRing(c, labels, datasets) {
 }
 
 /* ── Gauge ─────────────────────────────────────────────────────────────────
-   A 240° arc with a needle. One number against a range, which is the only
+   A 180° arc with a needle, as in Power BI. (It was 240°: at the top of the
+   range the needle swung below the centre line and through the number.) One number against a range, which is the only
    thing a gauge does well and the reason it is worth having as its own type
    rather than a donut with a hole. */
 function bkRenderGauge(c, labels, datasets) {
@@ -1550,13 +1551,18 @@ function bkRenderGauge(c, labels, datasets) {
   if (!ds) return bkEmpty(c, 'Nothing to plot.');
   const vals = (ds.data || []).map(Number).filter(isFinite);
   const value = vals.length ? vals[vals.length - 1] : 0;
-  const max = Math.max(...vals, value) || 1;
+  // One number has nothing to be measured against, and taking it as its own
+  // maximum pinned every such gauge at 100%. Power BI's default is twice
+  // the value, so the needle sits at the half-way mark until a range is set.
+  const max = (vals.length > 1 ? Math.max(...vals, value) : Math.abs(value) * 2) || 1;
   const colors = bkColors(c.cfg, 3);
 
-  const cx = c.plotW / 2, cy = c.plotH * 0.68;
-  const r = Math.min(c.plotW / 2, c.plotH * 0.72) - 10;
-  const band = Math.max(10, r * 0.18);
-  const SPAN = Math.PI * 4 / 3;                     // 240°
+  // The number and its caption sit under the centre, where the needle,
+  // which never drops below the centre line, cannot cross them.
+  const cx = c.plotW / 2, cy = Math.max(40, c.plotH - 58);
+  const r = Math.max(24, Math.min(c.plotW / 2 - 12, cy - 6));
+  const band = Math.max(10, r * 0.2);
+  const SPAN = Math.PI;                             // 180°
   const A0 = -SPAN / 2, A1 = SPAN / 2;
   const marks = bkEl('g', { class: 'bk-marks' }, c.root);
 
@@ -1598,14 +1604,18 @@ function bkRenderGauge(c, labels, datasets) {
   raf = requestAnimationFrame(step);
   c.cleanups.push(() => cancelAnimationFrame(raf));
 
-  bkEl('text', { x: cx, y: cy + 34, 'text-anchor': 'middle', fill: c.th.text,
-    'font-size': 24, 'font-weight': 600 }, marks).textContent = bkNum(value);
-  bkEl('text', { x: cx, y: cy + 52, 'text-anchor': 'middle', fill: c.th.muted,
+  // Long values shrink to fit the arc's width rather than spilling past it.
+  const valueText = bkNum(value);
+  const vSize = Math.max(14, Math.min(24, (r * 2 - 16) / Math.max(1, valueText.length * 0.62)));
+  bkEl('text', { x: cx, y: cy + 30, 'text-anchor': 'middle', fill: c.th.text,
+    'font-size': vSize, 'font-weight': 600 }, marks).textContent = valueText;
+  bkEl('text', { x: cx, y: cy + 48, 'text-anchor': 'middle', fill: c.th.muted,
     'font-size': 11 }, marks).textContent = ds.label || (labels[vals.length - 1] || '');
-  bkEl('text', { x: cx - r + band / 2, y: cy + 16, 'text-anchor': 'middle',
-    fill: c.th.muted, 'font-size': 10 }, marks).textContent = '0';
-  bkEl('text', { x: cx + r - band / 2, y: cy + 16, 'text-anchor': 'middle',
-    fill: c.th.muted, 'font-size': 10 }, marks).textContent = bkAxisNum(max);
+  // Range ends, under the two ends of the band.
+  bkEl('text', { x: cx - r + band / 2, y: cy + 14, 'text-anchor': 'middle',
+    fill: c.th.muted, 'font-size': 10, class: 'bk-gauge-min' }, marks).textContent = '0';
+  bkEl('text', { x: cx + r - band / 2, y: cy + 14, 'text-anchor': 'middle',
+    fill: c.th.muted, 'font-size': 10, class: 'bk-gauge-max' }, marks).textContent = bkAxisNum(max);
   return {};
 }
 
@@ -1627,12 +1637,30 @@ function bkRenderFunnel(c, labels, datasets) {
   const gap = Math.min(6, h * 0.14);
   const tip = bkDiv('bk-tip', c.wrap); tip.style.opacity = '0';
 
+  // Change from the previous stage, signed: "−20%" kept 80% of it, "+147%"
+  // grew. (It printed a down arrow on every stage, increases included.)
+  const changeText = (step) => {
+    if (step == null) return '';
+    const d = step - 100;
+    return (d >= 0 ? '+' : '\u2212') + Math.abs(d).toFixed(0) + '%';
+  };
+  // Names on the left, values on the right, each in its own column, so no
+  // segment, however wide, is drawn under the text. Widths are measured
+  // from the text at ~6.3px a character and capped so the funnel keeps at
+  // least 40% of the width.
+  const valueStr = (r, i) => bkAxisNum(r.value) + (i ? '  ' + changeText(rows[i - 1].value ? (r.value / rows[i - 1].value) * 100 : 0) : '');
+  const cap = c.plotW * 0.3;
+  const leftW = Math.min(cap, 10 + Math.max(...rows.map(r => String(r.name).length)) * 6.3);
+  const rightW = Math.min(cap, 10 + Math.max(...rows.map((r, i) => valueStr(r, i).length)) * 6.3);
+  const laneX = leftW, laneW = Math.max(20, c.plotW - leftW - rightW);
+  const clip = (t, w) => { const n = Math.max(3, Math.floor((w - 10) / 6.3)); return t.length > n ? t.slice(0, n - 1) + '\u2026' : t; };
+
   rows.forEach((r, i) => {
-    const wTop = (r.value / max) * c.plotW;
+    const wTop = (r.value / max) * laneW;
     const next = rows[i + 1];
-    const wBot = next ? (next.value / max) * c.plotW : wTop * 0.94;
+    const wBot = next ? (next.value / max) * laneW : wTop * 0.94;
     const y0 = i * h, y1 = y0 + h - gap;
-    const x0 = (c.plotW - wTop) / 2, x1 = (c.plotW - wBot) / 2;
+    const x0 = laneX + (laneW - wTop) / 2, x1 = laneX + (laneW - wBot) / 2;
 
     const gid = c.uid + '-fn' + i;
     const pair = bkGradientPair(c.cfg, i, colors[i]);
@@ -1645,16 +1673,16 @@ function bkRenderFunnel(c, labels, datasets) {
       d: `M${x0},${y0}L${x0 + wTop},${y0}L${x1 + wBot},${y1}L${x1},${y1}Z`,
       fill: `url(#${gid})`, class: 'bk-funnel-seg',
     }, marks);
-    bkAnimate(seg, 'bk-widen', 520, `${c.plotW / 2}px ${y0}px`, 70 * i);
+    bkAnimate(seg, 'bk-widen', 520, `${laneX + laneW / 2}px ${y0}px`, 70 * i);
 
     const pct = i === 0 ? 100 : (r.value / rows[0].value) * 100;
     const step = i === 0 ? null : (rows[i - 1].value ? (r.value / rows[i - 1].value) * 100 : 0);
-    bkEl('text', { x: 6, y: y0 + (h - gap) / 2, 'dominant-baseline': 'middle',
-      fill: c.th.text, 'font-size': 11, 'font-weight': 500, 'pointer-events': 'none' }, marks)
-      .textContent = r.name;
-    bkEl('text', { x: c.plotW - 6, y: y0 + (h - gap) / 2, 'text-anchor': 'end',
-      'dominant-baseline': 'middle', fill: c.th.muted, 'font-size': 11, 'pointer-events': 'none' }, marks)
-      .textContent = bkNum(r.value) + (step != null ? `  ↓${step.toFixed(0)}%` : '');
+    bkEl('text', { x: leftW - 8, y: y0 + (h - gap) / 2, 'text-anchor': 'end', 'dominant-baseline': 'middle',
+      fill: c.th.text, 'font-size': 11, 'font-weight': 500, 'pointer-events': 'none', class: 'bk-funnel-name' }, marks)
+      .textContent = clip(String(r.name), leftW);
+    bkEl('text', { x: laneX + laneW + 8, y: y0 + (h - gap) / 2,
+      'dominant-baseline': 'middle', fill: c.th.muted, 'font-size': 11, 'pointer-events': 'none', class: 'bk-funnel-value' }, marks)
+      .textContent = clip(valueStr(r, i), rightW);
 
     bkClickable(c, seg, r.name);
     seg.addEventListener('mouseenter', () => {
@@ -1662,8 +1690,8 @@ function bkRenderFunnel(c, labels, datasets) {
       tip.innerHTML = `<div class="bk-tip-head">${bkEsc(r.name)}</div>` +
         `<div class="bk-tip-row"><span class="bk-tip-name">Value</span><span class="bk-tip-val">${bkEsc(bkNum(r.value))}</span></div>` +
         `<div class="bk-tip-row"><span class="bk-tip-name">Of first</span><span class="bk-tip-val">${pct.toFixed(1)}%</span></div>` +
-        (step != null ? `<div class="bk-tip-row"><span class="bk-tip-name">From previous</span><span class="bk-tip-val">${step.toFixed(1)}%</span></div>` : '');
-      tip.style.left = (c.m.left + c.plotW / 2 + 12) + 'px';
+        (step != null ? `<div class="bk-tip-row"><span class="bk-tip-name">Of previous</span><span class="bk-tip-val">${step.toFixed(1)}%</span></div>` : '');
+      tip.style.left = (c.m.left + laneX + laneW / 2 + 12) + 'px';
       tip.style.top = (c.m.top + y0) + 'px';
       tip.style.opacity = '1';
     });
