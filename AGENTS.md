@@ -105,6 +105,7 @@ gets implemented. It applies to every phase after Phase 0.
   it: `npm i -D --save-exact https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`,
   copy `node_modules/xlsx/dist/xlsx.full.min.js` over
   `public/vendor/xlsx.full.min.js`, run `npm run e2e:exports`.
+- **`overrides.unzipper` in package.json pins 0.12.5** under exceljs 4.4.0, which still asks for 0.10 (Zip Slip). Drop it once exceljs ships a release that depends on a fixed unzipper. `npm audit --omit=dev` was clean on 2026-12-29; keep it that way.
 - **`scripts/test-governance-ui.js` reads the page's script list from
   `index.html` itself** (it used to keep its own copy, which went 22 files
   stale).
