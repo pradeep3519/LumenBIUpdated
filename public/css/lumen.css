@@ -2278,3 +2278,54 @@ html[data-theme="dark"] #modelViewWrap .mdl-card2 { box-shadow: 0 1px 3px oklch(
   background-repeat: no-repeat; background-position: 9px 50%; background-size: 14px;
 }
 #modelViewWrap .field-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Transform without boxes (2026-12-29). The preview grid sat in a grey well
+   with a rule round every cell, the query and every applied step were
+   outlined boxes, and the source picker and step settings were grey slabs.
+   Now: the grid on the page with horizontal rules, queries and steps as
+   rows with a tint for the selected one and a rail of numbered dots
+   joining the steps, outlined fields, and icons instead of the
+   triangle-and-cross glyphs. Scoped to #calcViewWrap.
+   ══════════════════════════════════════════════════════════════════════════ */
+#calcViewWrap .calc-main, #calcViewWrap #tfPreview { background: var(--lm-surface); }
+#calcViewWrap #tfPreview > div:has(> table) { border: 0 !important; border-radius: 0 !important; }
+#calcViewWrap .data-grid-table th, #calcViewWrap .data-grid-table td { border-left: 0 !important; border-right: 0 !important; }
+#calcViewWrap .data-grid-table thead th { background: var(--lm-surface); border-bottom: 1px solid var(--border-strong, var(--border)); padding: 8px 12px; }
+#calcViewWrap .data-grid-table tbody td { padding: 6px 12px; }
+
+#calcViewWrap .mdl-tbl-item { background: none; border: 0; border-radius: var(--radius-sm, 2px); padding: 6px 8px; }
+#calcViewWrap .mdl-tbl-item:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); }
+#calcViewWrap .mdl-tbl-item.selected { background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--accent); }
+#calcViewWrap .tf-query-del { display: inline-flex; margin-left: 6px; padding: 2px; border-radius: var(--radius-sm, 2px); color: var(--muted); cursor: pointer; opacity: 0; }
+#calcViewWrap .mdl-tbl-item:hover .tf-query-del, #calcViewWrap .mdl-tbl-item.selected .tf-query-del { opacity: 1; }
+#calcViewWrap .tf-query-del:hover { background: var(--surface2); color: var(--danger, var(--destructive)); }
+
+/* Steps: a vertical line through the numbered dots reads as a sequence. */
+#calcViewWrap .tf-step { position: relative; border: 0; border-radius: var(--radius-sm, 2px); margin: 0; padding: 6px 8px; }
+#calcViewWrap .tf-step:not(:last-child)::after { content: ""; position: absolute; left: 16.5px; top: 25px; bottom: -6px; width: 1px; background: var(--border); }
+#calcViewWrap .tf-step:hover { background: color-mix(in oklch, var(--surface2) 60%, transparent); }
+#calcViewWrap .tf-step.selected { background: color-mix(in oklch, var(--accent) 9%, transparent); color: var(--accent); }
+#calcViewWrap .tf-step.has-error { background: color-mix(in oklch, var(--danger, var(--destructive)) 8%, transparent); }
+#calcViewWrap .tf-step-icon { border-radius: 50%; background: var(--lm-surface); border: 1px solid var(--border); color: var(--muted);
+  font-size: 10px; font-weight: 600; position: relative; z-index: 1; }
+#calcViewWrap .tf-step-icon svg { width: 11px; height: 11px; }
+#calcViewWrap .tf-step.selected .tf-step-icon { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
+#calcViewWrap .tf-step-ctrls span { display: inline-flex; padding: 2px; }
+#calcViewWrap .tf-step-ctrls svg { width: 12px; height: 12px; }
+
+#calcViewWrap #tfAddQueryBtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#calcViewWrap #tfAddQueryBtn svg { width: 13px; height: 13px; }
+#calcViewWrap select.chart-type-select, #calcViewWrap textarea, #calcViewWrap .calc-props input[type="text"], #calcViewWrap .calc-props input[type="number"] {
+  background-color: var(--lm-surface); border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
+}
+#calcViewWrap select.chart-type-select:focus, #calcViewWrap textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent);
+}
+/* The move and delete controls float over the end of the row on hover, so
+   at rest the step's label has the full width (it was cut to "top ..."). */
+#calcViewWrap .tf-step-ctrls { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding-left: 14px;
+  background: linear-gradient(90deg, transparent, var(--lm-surface) 12px); }
+#calcViewWrap .tf-step.selected .tf-step-ctrls { background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--accent) 9%, var(--lm-surface)) 12px); }
+#calcViewWrap .tf-step:hover .tf-step-ctrls, #calcViewWrap .tf-step:focus-within .tf-step-ctrls { opacity: 1; }
+#calcViewWrap .tf-step:not(:last-child)::after { background: color-mix(in oklch, var(--border) 60%, var(--muted)); }

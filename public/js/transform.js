@@ -430,8 +430,9 @@ function renderTransformQueries() {
     item.innerHTML = `<span class="mdl-tbl-name">${escHtml(q.name)}</span><span class="mdl-tbl-rows">${q.steps.length} step${q.steps.length === 1 ? '' : 's'}</span>`;
     item.addEventListener('click', () => selectTransformQuery(q.id));
     const del = document.createElement('span');
-    del.textContent = '\u00d7';
-    del.style.cssText = 'cursor:pointer;color:var(--muted);margin-left:6px;';
+    del.className = 'tf-query-del';
+    del.title = 'Delete query';
+    del.innerHTML = icon('x', { size: 12 });
     del.addEventListener('click', e => { e.stopPropagation(); deleteTransformQuery(q.id); });
     item.appendChild(del);
     host.appendChild(item);
@@ -478,7 +479,9 @@ function renderAppliedSteps() {
   // come from), just not user-removable.
   const src = document.createElement('div');
   src.className = 'tf-step' + (transformSelectedStepIndex === null && !q.steps.length ? ' selected' : '');
-  src.innerHTML = `<span class="tf-step-icon">\u2338</span><span class="tf-step-label">Source — ${escHtml(q.sourceTable)}</span>`;
+  // The table's name, never its key (CLAUDE.md: Model shows tables by name).
+  const srcName = typeof mdlName === 'function' ? mdlName(q.sourceTable) : q.sourceTable;
+  src.innerHTML = `<span class="tf-step-icon">${icon('table', { size: 12 })}</span><span class="tf-step-label">Source \u2014 ${escHtml(srcName)}</span>`;
   src.addEventListener('click', () => { transformSelectedStepIndex = -1; renderTransformAll(); });
   host.appendChild(src);
 
@@ -490,7 +493,7 @@ function renderAppliedSteps() {
       <span class="tf-step-label" title="${escAttr(def ? def.describe(step.config) : step.type)}">${escHtml(def ? def.describe(step.config) : step.type)}</span>`;
     const ctrls = document.createElement('span');
     ctrls.className = 'tf-step-ctrls';
-    ctrls.innerHTML = `<span title="Move up">\u25b2</span><span title="Move down">\u25bc</span><span title="Delete step">\u00d7</span>`;
+    ctrls.innerHTML = `<span title="Move up">${icon('chevron-up', { size: 12 })}</span><span title="Move down">${icon('chevron-down', { size: 12 })}</span><span title="Delete step">${icon('x', { size: 12 })}</span>`;
     const [up, down, del] = ctrls.children;
     up.addEventListener('click', e => { e.stopPropagation(); moveTransformStep(i, -1); });
     down.addEventListener('click', e => { e.stopPropagation(); moveTransformStep(i, 1); });
@@ -921,6 +924,7 @@ function renderTransformToolbar() {
 function initTransformWorkspace() {
   renderTransformToolbar();
   const addBtn = document.getElementById('tfAddQueryBtn');
+  if (addBtn && typeof icon === 'function') addBtn.innerHTML = icon('plus', { size: 13 }) + '<span>New query from table</span>';
   if (addBtn) addBtn.addEventListener('click', () => {
     const sel = document.getElementById('tfSourcePicker');
     addTransformQuery(sel ? sel.value : null);

@@ -267,6 +267,21 @@ const IGNORE = [/favicon/i, /Failed to load resource: the server responded with 
   check('explore: Year is offered as a dimension instead', xf.ds.includes('Year'), xf.ds.join(', '));
   check('explore: the four KPIs sit in one row on a wide screen', xf.kpiRows === 1, 'rows=' + xf.kpiRows);
 
+  // ── Transform's applied steps ──────────────────────────────────────────
+  await page.evaluate(() => lmGoto('transform'));
+  await page.waitForTimeout(800);
+  const tfKey = await page.evaluate(() => (availableTables.find(t => t.key.startsWith('sample:')) || availableTables[0]).key);
+  await page.evaluate(async k => { addTransformQuery(k); await new Promise(r => setTimeout(r, 800)); addTransformStep('keepTop', { n: 10 }); }, tfKey);
+  await page.waitForTimeout(800);
+  const tf = await page.evaluate(k => {
+    const steps = [...document.querySelectorAll('#tfStepList .tf-step, #calcViewWrap .tf-step')];
+    return { src: steps[0] ? steps[0].textContent : '', name: mdlName(k),
+      glyphs: steps.some(s => /[\u25b2\u25bc\u2338]/.test(s.textContent)), icons: steps.every(s => !!s.querySelector('.tf-step-icon')) };
+  }, tfKey);
+  check('transform: the Source step names the table, not its key', tf.src.includes(tf.name) && !tf.src.includes(tfKey), tf.src);
+  check('transform: step controls are icons, not triangle glyphs', !tf.glyphs && tf.icons, JSON.stringify(tf));
+  await page.evaluate(() => { while (transformQueries.length) deleteTransformQuery(transformQueries[0].id); });
+
   // ── Undo/redo is wired to real state ───────────────────────────────────
   await page.evaluate(() => lmGoto('report'));
   await page.waitForTimeout(900);
